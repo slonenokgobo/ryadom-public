@@ -1,0 +1,12 @@
+{
+  "name": "ryadom",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.13"
+  },
+  "scripts": {
+    "setup": "node scripts/assets.mjs",
+    "test": "node --test"
+  }
+}

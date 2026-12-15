@@ -1,0 +1,5 @@
+[build]
+ command="npm run setup"
+ publish="public"
+[functions]
+ node_bundler="esbuild"
