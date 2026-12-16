@@ -18,6 +18,6 @@ class EvaluationTests(unittest.TestCase):
 
     def test_partial_words_and_negation(self):
         from evaluation import metrics
-        result = metrics([('Я не хочу пить', 'Я хочу пить'), ('Да!', 'да')], 'ru')
+        result = metrics([('I cannot drink water', 'I drink water'), ('Yes!', 'yes')], 'en')
         self.assertEqual(result, dict(matches=1, wordScore=80, warnings=1))
-        self.assertEqual(metrics([('нет', 'да да да')], 'ru')['wordScore'], 0)
+        self.assertEqual(metrics([('no', 'yes yes yes')], 'en')['wordScore'], 0)

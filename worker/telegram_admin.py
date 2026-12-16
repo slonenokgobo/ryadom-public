@@ -114,7 +114,7 @@ def ticket(item):
 
 def describe(item):
     kind = 'fine-tuning' if item.get('update') else 'confirmed'
-    return (f"Рядом · {item['profile'][:12]} · {item['lang'].upper()}\n"
+    return (f"Ryadom · {item['profile'][:12]} · {item['lang'].upper()}\n"
             f"{item['count']} {kind} clips · Whisper Tiny · 5 epochs\n"
             "Local Mac · no paid GPU")
 
@@ -221,7 +221,7 @@ def run(config):
     bridge = Bridge(bot,config['user'],db,lambda i,m:pool.submit(train,i,m))
     offset, next_check = 0, 0
     print('Keep this window open. Ctrl+C stops notifications. Use /pending or /status in Telegram.')
-    bridge.send('Рядом is connected to this Mac. Send /pending for requests or /status to check the connection.')
+    bridge.send('Ryadom is connected to this Mac. Send /pending for requests or /status to check the connection.')
     while True:
         try:
             if time.monotonic() >= next_check:

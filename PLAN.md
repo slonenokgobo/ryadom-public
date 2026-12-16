@@ -1,4 +1,4 @@
-# Рядом · Ryadom development plan
+# Ryadom development plan
 
 Ryadom should feel like a patient friend who wants to understand you. You decide when to speak, when to rest and what gets said aloud. As your speech changes, you can keep teaching Ryadom for as long as it helps.
 

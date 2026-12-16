@@ -4,7 +4,7 @@ import {words,align,score,streak,standing,compare} from '../public/score.js'
 
 test('ignores case and punctuation like the training evaluation',()=>{
  assert.deepEqual(words('Hello, World!'),['hello','world'])
- assert.deepEqual(words('Я хочу пить.'),['я','хочу','пить'])
+ assert.deepEqual(words('Eu quero água.'),['eu','quero','água'])
  assert.deepEqual(words('我想喝水。','zh'),['我','想','喝','水'])
  assert.deepEqual(words(''),[])
 })

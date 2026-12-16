@@ -1,4 +1,4 @@
-# Рядом
+# Ryadom
 
 Multilingual speech assistance pilot at https://ryadom-voice-pilot.netlify.app/
 
@@ -14,8 +14,8 @@ public/packs.js contains 102 interface entries and 100 practice phrases per loca
 1. Choose Create profile and enter a unique username. If you have a key, choose Sign in with key instead. Store the generated secret in a password manager. Anyone with this key can decrypt, change or remove the profile. There is no key recovery. Remembering a key stores it in localStorage on that device.
 2. Tap Start recording and confirm permission on first use. Read the phrase aloud, stop, correct the text and press Save phrase. The first recognition check becomes available after five confirmed recordings for this profile and language. Return with the same key to continue over several days.
 3. Request a check and return after owner approval. Follow the remaining count for the next check. When verification succeeds, select Talk to record a message. Check the transcript before pressing Speak. You can also type or choose a saved phrase.
-4. Sign in with the same key on a second device. Use Обновить профиль before making changes if another device was used. A stale write is refused. Refresh and retry a failed save before leaving.
-5. Все фразы → × forgets one phrase's examples. Мой профиль → Удалить профиль и примеры deletes the cloud object plus the encrypted Whisper features, requests, transcripts and adapters. Sign out of other devices to clear remembered keys and their in-memory copies.
+4. Sign in with the same key on a second device. Use **Refresh profile** before making changes if another device was used. A stale write is refused. Refresh and retry a failed save before leaving.
+5. **All phrases** → × forgets one phrase's examples. **My profile** → **Delete profile and examples** deletes the cloud object plus the encrypted Whisper features, requests, transcripts and adapters. Sign out of other devices to clear remembered keys and their in-memory copies.
 
 Practice offers a break after every 10 confirmed examples. The count resets after 10 minutes between saves, reloading the page, switching profiles or switching languages. Take a break hides recording controls until you resume. Breaks do not disable saving or erase examples.
 
