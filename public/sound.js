@@ -42,7 +42,7 @@ export function features(x){
  for(let i=first;i<=last;i+=Math.max(1,(last-first)/79))values.push(...frame(x,Math.round(i)*320))
  return btoa(String.fromCharCode(...values.map(v=>v+128)))
 }
-function distance(a,b){
+export function distance(a,b){
  const n=a.length/12,m=b.length/12
  let prev=new Float64Array(m+1).fill(Infinity),row=prev.slice()
  prev[0]=0

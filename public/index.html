@@ -2,12 +2,35 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ryadom · Speech assistant</title>
 <meta name="robots" content="noindex"><meta name="theme-color" content="#f7f6f1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+<link rel="icon" type="image/svg+xml" href="/ryadom.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
 <body>
-<header><strong><svg width="37" height="37" viewBox="0 0 40 40"><rect width="40" height="40" fill="#40369b" rx="14"/><path d="M9 18v5m5-10v14m6-19v24m6-17v10m5-8v5" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>Ryadom</strong>
+<header><strong><img src="/ryadom.svg" alt="" width="37" height="37">Ryadom</strong>
 <button id="language" aria-label="Language">EN</button><button id="profile">My profile</button></header>
 <main>
-<nav><button id="talk" aria-pressed="true">Talk</button><button id="practice" aria-pressed="false">Practice</button><button hidden id="testVoice" aria-pressed="false"></button></nav>
+<section id="studio" hidden>
+<div id="landscape"><h2 id="studioTitle"></h2>
+<p id="welcome"></p>
+</div>
+<div class="row" id="profileActions" hidden>
+<button id="openCreate" class="main">Create profile</button>
+<button id="openProfile">Sign in with key</button>
+</div>
+<div id="studioControls" hidden>
+<div id="sync" role="status"></div><button hidden id="retry"></button>
+<div id="progress" role="status"></div>
+<progress id="meter" aria-labelledby="progress"></progress>
+<p id="studioInfo"></p>
+<button id="requestTrain" class="main"></button>
+</div></section>
+<div hidden id="workspace">
+<nav id="modes" hidden><button id="practice" aria-pressed="true">Practice</button><button id="talk" aria-pressed="false" disabled>Talk</button></nav>
+<section id="rest" hidden>
+<p id="restMessage" role="status"></p>
+<button id="resume"></button>
+</section>
+<div id="activity">
 <section id="hero">
 <svg viewBox="0 0 540 115" preserveAspectRatio="none" aria-hidden="true">
 <defs><linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffad75"/><stop offset="1" stop-color="#ffdfae"/></linearGradient></defs>
@@ -20,36 +43,39 @@
 </svg>
 <div id="tag">Speech assistant</div>
 <h1 id="title">What would you like to say?</h1>
-<div id="training" hidden><button id="hear">Listen</button><button id="skip">Next</button></div>
+<div id="training" hidden><button id="hear">Listen</button><button id="past" hidden>Earlier recordings</button><button id="skip">Next</button></div>
 </section>
 <div id="status" role="status">Record a phrase or type a message.</div>
-<div id="uploadMode"></div><button id="record" class="main">Start recording</button>
-<div id="saving" role="status"></div><div id="options" hidden><label for="draft">Check the text before speaking.</label><div id="suggestions"></div></div>
+<button id="record" class="main"></button>
+<div id="saving" role="status"></div><div id="options" hidden><label for="draft">Check the text before speaking.</label></div>
 <div id="message">
 <textarea id="draft" rows="2" maxlength="240" aria-label="Text to read aloud" placeholder="Type here…"></textarea>
 <div class="row"><button id="clear">Clear</button><button id="speak">Speak</button></div>
 </div>
-<button id="learn" class="main" hidden>Save example</button>
+<button id="learn" class="main" hidden></button>
+<button id="pause"></button>
 <button id="pick" hidden>Choose or add a phrase</button>
-<section id="studio" hidden>
-<h2 id="studioTitle"></h2>
-<p id="studioInfo"></p>
-<button id="openProfile" hidden></button>
-<div id="studioControls" hidden>
-<label><input id="upload" type="checkbox"> <span id="uploadText"></span></label>
-<div id="sync" role="status"></div><button hidden id="retry"></button>
-<div id="progress" role="status"></div>
-<div class="row"><button id="requestTrain" class="main"></button><button id="check"></button></div>
-</div></section>
-<section class="bar"><h2 id="caption">Quick phrases</h2><button id="all">All phrases</button></section>
-<div id="quick"></div>
-<details><summary>How it works</summary>
-<p>This is a pilot. Whisper Tiny runs in your browser and downloads about 65 MB the first time you record in Talk. Suggestions can be wrong. Always check the text. Do not rely on this app in emergencies.</p>
-<p>Your personal model learns from confirmed examples and suggests up to three similar phrases. Save only accurate examples. The three most recent examples per phrase are retained. Newer examples have more weight. Whisper itself does not change.</p>
-<p>Audio stays in browser memory. Training uses encrypted speech features. Install a local voice for speech playback. Confirmed text, dates and voice features are encrypted in your profile. Without a profile, examples disappear when you reload or close the page.</p>
+<div id="shortcuts"><section class="bar"><h2 id="caption">Quick phrases</h2><button id="all">All phrases</button></section>
+<div id="quick"></div></div>
+</div>
+</div>
+<details id="help"><summary>How it works</summary>
+<ol id="steps"></ol>
+</details>
+<details><summary id="dataTitle"></summary>
+<p>This is a pilot. Suggestions can be wrong. Always check the text. Do not rely on this app in emergencies.</p>
+<p id="privacy"></p>
 <p><a href="/Whisper-license.txt">Whisper</a> · <a href="/Apache-2.txt">Transformers.js / Xenova</a> · <a href="/ONNX-license.txt">ONNX Runtime</a></p>
 </details>
 </main>
+<dialog id="permission" aria-labelledby="permissionTitle" aria-describedby="permissionNote">
+<form method="dialog">
+<h2 id="permissionTitle"></h2>
+<p id="permissionNote"></p>
+<button value="yes" id="allow" class="main"></button>
+<button value="no" autofocus>Close</button>
+</form>
+</dialog>
 <dialog id="languages" aria-labelledby="heading">
  <div class="bar"><h2 id="heading">Choose your language</h2><button id="dismiss" aria-label="Close">×</button></div>
  <div id="hint"></div>
@@ -57,24 +83,37 @@
  <button id="accept" class="main">Continue</button>
 </dialog>
 <dialog id="account"><section class="bar"><h2>My profile</h2><button data-close>Close</button></section>
-<div id="nameEntry">
+<div id="signedOut">
+<nav id="accountModes">
+<button id="showLogin" aria-controls="loginForm">Sign in with key</button>
+<button id="showCreate" aria-controls="registration">Create profile</button>
+</nav>
+<form id="loginForm">
+<label for="key">Paste your private key</label>
+<input id="key" type="password" dir="ltr" autocomplete="current-password" autocapitalize="none" spellcheck="false" aria-describedby="notice">
+<label><input id="rememberLogin" type="checkbox"> <span>Remember my key on this personal device</span></label>
+<button id="login" class="main" type="submit">Sign in with key</button>
+</form>
+</div>
+<div id="nameEntry" hidden>
 <label for="username" id="usernameLabel"></label>
 <input id="username" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" dir="auto" aria-describedby="usernameHint">
 <small id="usernameHint"></small>
 <button id="claim" hidden></button>
 </div>
-<div id="signedOut">
-<p>Create a private key to use your profile on other devices. Text and voice features are encrypted on your device and stored on Netlify. Uploading encrypted speech features requires separate consent. Anyone with the key can access your profile. Lost keys cannot be recovered.</p>
-<p>Signing in replaces temporary examples. Creating a new profile saves them.</p>
+<div id="registration" hidden>
+<p>Create a private key to use your profile on other devices. Text, voice features and recordings of saved phrases are encrypted on your device and stored on Netlify. Uploading encrypted speech features requires separate consent. Anyone with the key can access your profile. Lost keys cannot be recovered.</p>
+
 <label><input id="consent" type="checkbox"> I agree to store my encrypted examples in the cloud.</label>
 <label><input id="rememberNew" type="checkbox"> <span id="rememberLabel"></span></label>
 <button id="create" class="main">Create profile</button>
-<label for="key">Already have a profile?</label><input id="key" type="password" autocomplete="off" placeholder="Paste your private key">
-<button id="login">Sign in with key</button>
 </div>
 <div id="signedIn" hidden>
 <h2 dir="auto" id="handle"></h2>
 <p id="stats"></p>
+<p id="report"></p>
+<p id="criteria"></p>
+<button id="upload" type="button"></button>
 <p>Save the key in a password manager. On another device, open your profile and enter the key. Keep it private.</p>
 <button id="reveal">Show key</button><code hidden id="secret"></code><button id="copy">Copy key</button>
 <label><input type="checkbox" id="remember"> Remember my key on this personal device</label>
@@ -85,5 +124,11 @@
 <input id="search" maxlength="240" placeholder="Search or enter a phrase" aria-label="Search or enter a phrase">
 <button id="custom" hidden>Use my text</button>
 <div id="results"></div></dialog>
+<dialog id="archive" aria-labelledby="historyTitle"><section class="bar"><h2 id="historyTitle" dir="auto"></h2><button data-close>Close</button></section>
+<p id="trend" role="status"></p>
+<p><small id="caveat"></small></p>
+<button id="again" class="main"></button>
+<ol id="takes"></ol>
+<p role="status" id="historyStatus"></p></dialog>
 <script type="module" src="/app.js"></script>
 </body></html>

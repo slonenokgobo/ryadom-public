@@ -33,11 +33,27 @@ export async function connect(code,create=false,initial=[],name=''){
     if(!rev)throw Error(t(96))
   }
   if(create)await write(initial,name)
-  async function voice(op,lang,extra={},body){
+  async function post(op,lang,extra={},body){
     const res=await fetch('/api/voice?'+new URLSearchParams({op,lang,...extra}),{
       method:'POST',headers:{authorization},body,signal:AbortSignal.timeout(25000),cache:'no-store'})
     if(!res.ok)throw Error(String(res.status))
-    return res.json()
+    return res
   }
-  return {code,get username(){return handle},read,write,voice,profileId,localId:hex(await digest('voice-local-id')),erase:()=>request('DELETE'),rows:await read()}
+  const voice=async(...args)=>(await post(...args)).json()
+  // Recordings are encrypted here with a key only this profile's code can derive.
+  const audioKey=await crypto.subtle.importKey('raw',await digest('voice-v1-audio'),'AES-GCM',false,['encrypt','decrypt'])
+  const scope=(lang,clip)=>({name:'AES-GCM',additionalData:enc.encode('ryadom-audio-v1:'+lang+':'+clip)})
+  const recordings={
+    async keep(lang,clip,wav){
+      const iv=crypto.getRandomValues(new Uint8Array(12))
+      const cipher=await crypto.subtle.encrypt({...scope(lang,clip),iv},audioKey,wav)
+      await post('keep',lang,{clip},new Blob([iv,cipher],{type:'application/octet-stream'}))
+    },
+    async play(lang,clip){
+      const bytes=new Uint8Array(await (await post('play',lang,{clip})).arrayBuffer())
+      return crypto.subtle.decrypt({...scope(lang,clip),iv:bytes.slice(0,12)},audioKey,bytes.slice(12))
+    },
+    forget:(lang,clip)=>post('forget',lang,{clip})
+  }
+  return {code,get username(){return handle},read,write,voice,recordings,profileId,localId:hex(await digest('voice-local-id')),erase:()=>request('DELETE'),rows:await read()}
 }

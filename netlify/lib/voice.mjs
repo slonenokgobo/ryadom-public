@@ -1,19 +1,24 @@
+import {claim,dispatch} from './modal.mjs'
+import {plan,adaptiveRequest} from './adaptive.mjs'
+import {minimum,updateMinimum,requiredMatches} from '../../public/training.js'
 import {validEnvelope} from './inputs.mjs'
 import {createHash,timingSafeEqual} from 'node:crypto'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
 const json=(data,status=200)=>Response.json(data,{headers,status})
 const fail=status=>{throw json({error:status},status)}
+const eligible=m=>m.clips.length>=(m.adaptive?minimum:m.base?updateMinimum:100)
+const details=m=>({...m,evaluationSize:m.evaluationSize??Math.ceil(m.clips.length/5)})
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const languages='ru en es fr de pt it nl zh ja ko no pl sv tr ar hi'.split(' ')
 const list=async(s,prefix)=>(await s.list({prefix})).blobs.map(b=>b.key)
 export async function purge(store,id){
- for(const prefix of [id+'/', 'review/'+id+'/', 'listen/'+id+'/']){
+ for(const prefix of [id+'/', 'review/'+id+'/', 'cloud-review/'+id+'/', 'listen/'+id+'/']){
   const keys=await list(store,prefix)
   for(let i=0;i<keys.length;i+=12)await Promise.all(keys.slice(i,i+12).map(k=>store.delete(k)))
  }
 }
-export async function voice(req,store,profiles,secrets){
+export async function voice(req,store,profiles,secrets,send){
  try{
   const args=new URL(req.url).searchParams
   const get=k=>args.get(k)||''
@@ -22,7 +27,15 @@ export async function voice(req,store,profiles,secrets){
   if(req.method!=='POST'||!/^Bearer [a-f0-9]{64}$/.test(auth))fail(401)
   const role=name=>secrets[name]?.length===64&&timingSafeEqual(Buffer.from(hash(auth.slice(7))),Buffer.from(secrets[name]))
   const owner=role('owner'),worker=role('worker')
-  const id=owner||worker?get('profile'):hash(auth)
+  const trainer=send?role('trainer'):owner
+  const id=owner||worker||trainer?get('profile'):hash(auth)
+  if(op==='claim'){
+   if(!send||!role('dispatcher'))fail(403)
+   const item=await claim(store,await req.text())
+   if(!item)fail(409)
+   return json(item)
+  }
+  if(send&&['request','test'].includes(op)&&get('consent')!=='modal-v1')fail(409)
   const keys=prefix=>list(store,prefix)
   const read=k=>store.get(k,{type:'json'})
   const present=async k=>!!await store.getMetadata(k)
@@ -39,42 +52,80 @@ export async function voice(req,store,profiles,secrets){
   }
   if(op==='queue'){
    if(!owner&&!worker)fail(403)
-   const queue=owner?'review/':'listen/'
+   const queue=owner?(send?'cloud-review/':'review/'):'listen/'
    return json(await Promise.all((await keys(queue)).slice(0,100).map(k=>read(k))).then(v=>v.filter(Boolean)))
   }
   if(!/^[a-f0-9]{64}$/.test(id)||!languages.includes(lang))fail(400)
   if(!await profiles.getMetadata(id))fail(401)
   const p=id+'/'+lang+'/'
   const input=p+'features/'+clip,label=p+'label/'+clip
-  const j=p+'jobs/'+job+'/',review='review/'+p+job,listen='listen/'+p+clip
+  const j=p+'jobs/'+job+'/',review=(send?'cloud-review/':'review/')+p+job,listen='listen/'+p+clip
   const info={profile:id,lang,job}
   const jobOk=/^\d{13}-[a-f0-9]{16}$/.test(job)
   const clipOk=uuid.test(clip)
-  if(owner||worker){
+  if(owner||worker||trainer){
    if(!jobOk)fail(400)
    const manifest=await read(j+'request')
    if(!manifest)fail(404)
    if(owner&&['approve','reject'].includes(op)){
+    if(send&&(!manifest.cloud||get('review')!=='modal-v1'))fail(409)
+    if(op==='approve'&&!eligible(manifest))fail(409)
     if(!(await put(j+'decision',{op,at:Date.now()})).modified)fail(409)
     await store.delete(review)
-    return json(op==='approve'?manifest:{})
+    if(send&&op==='approve'){
+     try{await dispatch(store,info,send)}
+     catch{await put(j+'failed',true);fail(503)}
+     return json({started:true})
+    }
+    return json(op==='approve'?details(manifest):{})
    }
    const approved=await read(j+'decision')
    if(approved?.op!=='approve')fail(403)
-   if(owner&&Date.now()-approved.at>86400000)fail(409)
-   if(worker&&op==='sample'&&!await present(j+'model')&&!await present(j+'failed')&&Date.now()-approved.at<=86400000&&manifest.clips.includes(clip)){
+   if(trainer&&Date.now()-approved.at>86400000)fail(409)
+   if(send&&trainer&&op==='manifest'&&manifest.cloud){
+    if(await present(j+'failed')||await present(j+'validated')||await present(j+'more'))fail(409)
+    return json(details(manifest))
+   }
+   if(worker&&['base','sample'].includes(op)){
+    if(Date.now()-approved.at>86400000||await present(j+'validated')||await present(j+'more')||await present(j+'failed'))fail(403)
+    if(op==='base'&&manifest.base){
+     return bytes(p+'jobs/'+manifest.base+(manifest.candidate?'/candidate':'/validated'))
+    }
+    if(op!=='sample'||!manifest.clips.includes(clip))fail(403)
     const text=await read(label)
     if(!text)fail(404)
     return json({text,features:Buffer.from(await store.get(input,{type:'arrayBuffer'})).toString('base64')})
    }
-   if(owner&&op==='finish'){
-    if(await present(j+'failed'))fail(409)
-    if(!(await store.set(j+'model',await body(2000000),{onlyIfNew:true})).modified)fail(409)
-    return json({})
+   if(trainer&&op==='finish'){
+    if(!eligible(manifest)||await present(j+'failed')||await present(j+'more')||await present(j+'validated'))fail(409)
+    const size=details(manifest).evaluationSize
+    const score=Number(get('matches'))
+    if(!/^\d+$/.test(get('matches'))||score>size)fail(400)
+    const report={score,size}
+    for(const [name,max] of [['wordScore',100],['warnings',size],['baseline',5]]){
+     if(!args.has(name))continue
+     if(!/^\d+$/.test(get(name))||Number(get(name))>max)fail(400)
+     report[name]=Number(get(name))
+    }
+    report.passed=score>=requiredMatches(size)&&!report.warnings
+    if(manifest.previousScore!=null&&!report.passed)report.stalled=score/size<=manifest.previousScore
+    if(manifest.adaptive&&report.passed&&!manifest.candidate){
+     const weights=await body(2000000)
+     await store.set(j+'candidate',weights,{onlyIfNew:true})
+    }
+    if(!report.passed||(manifest.adaptive&&!manifest.candidate)){
+     if(!(await put(j+'more',report)).modified)fail(409)
+     return json({ready:false})
+    }
+    const weights=manifest.candidate?await store.get(p+'jobs/'+manifest.candidate+'/candidate',{type:'arrayBuffer'}):await body(2000000)
+    if(!weights)fail(409)
+    await put(j+'report',report)
+    if(!(await store.set(j+'validated',weights,{onlyIfNew:true})).modified)fail(409)
+    return json({ready:true})
    }
-   if(owner&&op==='fail'){if(!await present(j+'model'))await put(j+'failed',true);return json({})}
+   if(trainer&&op==='fail'){if(!await present(j+'validated'))await put(j+'failed',true);return json({})}
    if(worker&&clipOk&&(await read(listen))?.job===job){
-    if(op==='model')return bytes(j+'model')
+    if(op==='model')return bytes(j+'validated')
     if(op==='input')return bytes(input)
     if(op==='result'){
      const text=(await req.text()).trim()
@@ -103,24 +154,66 @@ export async function voice(req,store,profiles,secrets){
    if(!(await put(label,text)).modified&&await read(label)!==text)fail(409)
    return json({})
   }
+  // Recordings of saved phrases, encrypted in the browser with a key derived from the profile key.
+  // Only the profile can store, play or delete them. Service roles never reach this branch.
+  const recording=p+'recordings/'+clip
+  if(op==='keep'&&clipOk){
+   const b=await body(1000000)
+   if(b.byteLength<29)fail(400)
+   const saved=await store.set(recording,b,{onlyIfNew:true})
+   if(!saved.modified){
+    const existing=await store.get(recording,{type:'arrayBuffer'})
+    if(!existing||!Buffer.from(existing).equals(Buffer.from(b)))fail(409)
+   }
+   return json({})
+  }
+  if(op==='play'&&clipOk)return await bytes(recording)
+  if(op==='forget'&&clipOk){await store.delete(recording);return json({})}
   if(op==='result'&&clipOk)return json(await read(p+'result/'+clip)||{pending:true})
   if(op==='test'&&clipOk&&jobOk){
-   if(!await present(j+'model')||!await present(input))fail(409)
-   if(!await present(p+'result/'+clip))await put(listen,{...info,clip})
+   if(!await present(j+'validated')||!await present(input))fail(409)
+   if(!await present(p+'result/'+clip)){
+    const item={...info,clip}
+    if((await put(listen,item)).modified&&send){
+     try{await dispatch(store,item,send)}
+     catch{await store.delete(listen);fail(503)}
+    }
+   }
    return json({})
   }
   if(!['status','request'].includes(op))fail(403)
   const files=await keys(p)
   const clips=files.filter(k=>k.startsWith(p+'label/')).map(k=>k.split('/').pop()).sort()
   const jobs=files.filter(k=>k.endsWith('/request')).map(k=>k.split('/')[3]).sort().reverse()
-  const latest=jobs[0],ready=jobs.find(v=>files.includes(p+'jobs/'+v+'/model'))
+  const latest=jobs[0],ready=jobs.find(v=>files.includes(p+'jobs/'+v+'/validated'))
   const last=p+'jobs/'+latest+'/'
   const decision=latest&&await read(last+'decision')
-  const state=!latest?'idle':ready===latest?'ready':files.includes(last+'failed')?'failed':
+  let state=!latest?'idle':ready===latest?'ready':files.includes(last+'more')?'more':files.includes(last+'failed')?'failed':
    decision?.op==='reject'?'rejected':decision?.op==='approve'?(Date.now()-decision.at>86400000?'failed':'training'):'pending'
-  if(op==='status')return json({reference:id.slice(0,12),count:clips.length,saved:files.filter(k=>k.startsWith(p+'features/')).length,state,ready})
-  if(!clips.length||state==='training')fail(409)
-  let manifest=state==='pending'?await read(last+'request'):{profile:id,lang,clips,job:Date.now()+'-'+hash(clips.join()).slice(0,16)}
+  // Older requests may have been created before the minimum was enforced.
+  if(state==='pending'){
+   const pending=await read(last+'request')
+   if(!eligible(pending)||(send&&!pending.cloud))state='idle'
+  }
+  if(files.includes(last+'model'))state='idle'
+  // The validated snapshot includes every earlier batch, including verification clips.
+  const prior=ready&&await read(p+'jobs/'+ready+'/request')
+  const completed=jobs.find(v=>files.includes(p+'jobs/'+v+'/more')||v===ready)
+  const path=p+'jobs/'+completed+'/'
+  const previous=completed===ready?prior:await read(path+'request')
+  const result=completed&&await read(path+(completed===ready?'report':'more'))
+  const report=result?.size?result:null
+  const lastBatch=report?previous:prior
+  const attempt=completed===ready?null:report
+  const {fresh,goal,remaining,confirm}=plan(clips,ready,lastBatch,attempt)
+  if(confirm&&state==='more')state='confirm'
+  if(op==='status')return json({reference:id.slice(0,12),count:clips.length,newCount:fresh.length,
+   goal,remaining,report,confirm,saved:files.filter(k=>k.startsWith(p+'features/')).length,state,ready})
+  if(remaining||state==='training')fail(409)
+  let manifest=state==='pending'?await read(last+'request'):{
+   profile:id,lang,cloud:!!send,job:Math.max(Date.now(),latest?parseInt(latest,10)+1:0)+'-'+hash(fresh.join()).slice(0,16),
+   ...adaptiveRequest(clips,ready,prior,lastBatch,attempt)
+  }
   // Reserve one immutable request for this snapshot, including concurrent clicks.
   if(state!=='pending'){
    const slot=p+'next/'+(latest||'first')
@@ -128,8 +221,8 @@ export async function voice(req,store,profiles,secrets){
    manifest=await read(slot)
    await put(p+'jobs/'+manifest.job+'/request',manifest)
   }
-  const ticket='review/'+p+manifest.job
-  await put(ticket,{profile:id,lang,job:manifest.job,count:manifest.clips.length})
+  const ticket=(send?'cloud-review/':'review/')+p+manifest.job
+  await put(ticket,{profile:id,lang,job:manifest.job,count:manifest.clips.length,update:!!ready,check:manifest.evaluateOnly})
   if(await present(p+'jobs/'+manifest.job+'/decision'))await store.delete(ticket)
   return json({state:'pending'})
  }catch(e){

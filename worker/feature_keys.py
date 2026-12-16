@@ -1,25 +1,29 @@
-"""Whisper inputs are decrypted in memory on the training Mac only."""
+"""Decrypt in memory using a Modal secret or the local development keychain."""
+import os
 import base64
 from pathlib import Path
 from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import padding,rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from keyring.backends.macOS import Keyring
 
-SERVICE = 'Ryadom local Whisper inputs'
+SERVICE = 'Ryadom Whisper inputs v2'
 ACCOUNT = 'training'
 PUBLIC = Path(__file__).resolve().parents[1]/'public'/'training-key.js'
 
 def private_key():
-    encoded=Keyring().get_password(SERVICE,ACCOUNT)
+    encoded=os.environ.get('RYADOM_DECRYPTION')
+    if not encoded:
+        from keyring.backends.macOS import Keyring
+        encoded=Keyring().get_password(SERVICE,ACCOUNT)
     if not encoded:
         raise RuntimeError('No training key in Keychain')
     return serialization.load_der_private_key(base64.b64decode(encoded),password=None)
 
 def provision():
+    from keyring.backends.macOS import Keyring
     ring=Keyring()
     if not ring.get_password(SERVICE,ACCOUNT):
-        if PUBLIC.exists() and PUBLIC.read_text().strip()!="export const trainingKey=''":
+        if PUBLIC.exists():
             raise RuntimeError('Refusing to overwrite an existing deployment key')
         key=rsa.generate_private_key(public_exponent=65537,key_size=3072)
         data=key.private_bytes(serialization.Encoding.DER,serialization.PrivateFormat.PKCS8,serialization.NoEncryption())

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {purge,voice} from '../netlify/lib/voice.mjs'
-import {copy} from '../public/studio-locales.js'
+import {welcome,adaptive,copy,guide,coaching,practiceActions} from '../public/studio-locales.js'
 import {packs} from '../public/packs.js'
 const digest=t=>createHash('sha256').update(t).digest('hex')
 function envelope(label=false,value=1){
@@ -14,15 +14,17 @@ function envelope(label=false,value=1){
 const token=()=>randomBytes(32).toString('hex')
 function storage(){
  const map=new Map()
- const set=async(k,v,{onlyIfNew}={})=>{
+ const set=async(k,v,{onlyIfNew,onlyIfMatch}={})=>{
+  if(onlyIfMatch&&onlyIfMatch!==JSON.stringify(map.get(k)))return {modified:false}
   if(onlyIfNew&&map.has(k))return {modified:false}
   map.set(k,v)
   return {modified:true}
  }
- return {set,setJSON:set,get:async k=>map.get(k)??null,getMetadata:async k=>map.has(k)?{}:null,
+ return {set,setJSON:set,getWithMetadata:async k=>map.has(k)?{data:map.get(k),etag:JSON.stringify(map.get(k))}:null,get:async k=>map.get(k)??null,getMetadata:async k=>map.has(k)?{}:null,
   delete:async k=>map.delete(k),list:async({prefix})=>({blobs:[...map.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key}))})}
 }
-function fixture(){
+function fixture(send){
+ const trainer=token(),dispatcher=token()
  const profile=token(),other=token(),owner=token(),worker=token()
  const store=storage(),profiles=storage()
  const id=digest('Bearer '+profile)
@@ -31,11 +33,11 @@ function fixture(){
  async function api(role,op,args={},body,status=200){
   const url='https://localhost/api/voice?'+new URLSearchParams({lang:'ru',op,...args})
   const request=new Request(url,{method:'POST',headers:{authorization:'Bearer '+role},body})
-  const r=await voice(request,store,profiles,{owner:digest(owner),worker:digest(worker)})
+  const r=await voice(request,store,profiles,{owner:digest(owner),worker:digest(worker),trainer:digest(trainer),dispatcher:digest(dispatcher)},send)
   assert.equal(r.status,status,op)
   return r
  }
- return {store,profile,other,owner,worker,api,id}
+ return {store,profile,other,owner,worker,api,id,trainer,dispatcher}
 }
 test('clips require a profile and explicit labels. Upload retries are idempotent and scope is per language and profile',async()=>{
  const {profile,other,api}=fixture()
@@ -57,6 +59,12 @@ test('clips require a profile and explicit labels. Upload retries are idempotent
  for(const lang of Object.keys(packs)){
   const r=await (await api(profile,'status',{lang})).json()
   assert.equal(r.count,lang==='ru'?1:0)
+  assert.equal(adaptive[lang].length,6)
+  assert.equal(welcome[lang].length,3)
+  assert.ok(welcome[lang].every(s=>s.trim()))
+  assert.equal(coaching[lang].length,5)
+  assert.equal(practiceActions[lang].length,2)
+  assert.ok(guide[lang][0].includes('5')&&guide[lang][1])
   if(!['ru','en'].includes(lang))assert.equal(copy[lang].split('|').length,10)
  }
 })
@@ -65,6 +73,14 @@ test('approval is owner-only, bound to the reviewed snapshot, and needed before 
  const c={clip:randomUUID()},b=envelope()
  await api(profile,'clip',c,b)
  await api(profile,'label',c,envelope(true))
+ const clips=[c.clip]
+ for(let i=1;i<100;i++){
+  if(i===4)await api(profile,'request',{},null,409)
+  const clip=randomUUID()
+  clips.push(clip)
+  await store.set(id+'/ru/features/'+clip,b)
+  await api(profile,'label',{clip},envelope(true))
+ }
  await Promise.all([api(profile,'request'),api(profile,'request')])
  const q=await (await api(owner,'queue')).json()
  assert.equal(q.length,1)
@@ -77,20 +93,32 @@ test('approval is owner-only, bound to the reviewed snapshot, and needed before 
  const extra={clip:randomUUID()}
  await api(profile,'clip',extra,b)
  await api(profile,'label',extra,envelope(true))
- assert.deepEqual((await (await api(owner,'approve',j)).json()).clips,[c.clip])
+ assert.deepEqual((await (await api(owner,'approve',j)).json()).clips,clips.sort())
  await api(owner,'approve',j,null,409)
  await api(owner,'sample',{...j,...c},null,403)
  await api(worker,'sample',{...j,...extra},null,403)
  await api(worker,'sample',{...j,...c})
  await api(profile,'finish',j,b,403)
- await api(owner,'finish',j,b)
- await api(owner,'finish',j,b,409)
+ await api(owner,'finish',j,b,400)
+ await api(owner,'finish',{...j,matches:21},b,400)
+ await api(owner,'finish',{...j,matches:16},b)
+ await api(owner,'finish',{...j,matches:16},b,409)
+ assert.equal((await (await api(profile,'status')).json()).state,'confirm')
+ await api(profile,'test',{...j,...extra},null,409)
+ for(let i=0;i<4;i++)await store.set(id+'/ru/label/'+randomUUID(),'label')
+ await api(profile,'request')
+ const [verified]=await (await api(owner,'queue')).json()
+ const confirmation=await (await api(owner,'approve',verified)).json()
+ assert.equal(confirmation.evaluateOnly,true)
+ assert.equal(confirmation.clips.length,5)
+ assert.ok(confirmation.clips.every(k=>!clips.includes(k)))
+ await api(owner,'finish',{...verified,matches:4},'ignored')
  assert.equal((await (await api(profile,'status')).json()).state,'ready')
- const task={...j,...extra}
+ const task={...verified,...extra}
  await api(other,'test',task,null,409)
  await api(worker,'model',task,null,403)
  await api(profile,'test',task)
- await api(worker,'model',task)
+ assert.deepEqual(new Uint8Array(await (await api(worker,'model',task)).arrayBuffer()),b)
  for(const role of [worker,owner,profile,other])await api(role,'audio',task,null,403)
  await api(worker,'input',task)
  for(const op of ['input','model','sample','features','pcm','queue']){
@@ -100,7 +128,195 @@ test('approval is owner-only, bound to the reviewed snapshot, and needed before 
  await api(worker,'result',task,'U0VBTEVE')
  assert.deepEqual(await (await api(profile,'result',extra)).json(),{text:'U0VBTEVE'})
  assert.deepEqual(await (await api(other,'result',extra)).json(),{pending:true})
- await api(profile,'request')
+ await api(profile,'request',{},null,409)
  await purge(store,id)
  assert.deepEqual((await store.list({prefix:''})).blobs,[])
+})
+test('verification scales with the snapshot and a low score keeps Talk locked',async()=>{
+ const {profile,owner,store,id,api}=fixture()
+ const c={clip:randomUUID()}
+ await api(profile,'clip',c,envelope())
+ for(let i=0;i<101;i++)await store.set(id+'/ru/label/'+randomUUID(),'example')
+ await api(profile,'request')
+ const [j]=await (await api(owner,'queue')).json()
+ const manifest=await (await api(owner,'approve',j)).json()
+ assert.equal(manifest.evaluationSize,21)
+ await api(owner,'finish',{...j,matches:16},'weights')
+ const status=await (await api(profile,'status')).json()
+ assert.equal(status.state,'more')
+ assert.ok(!status.ready)
+ await api(profile,'test',{...j,...c},null,409)
+ await api(owner,'finish',{...j,matches:17},'weights',409)
+})
+test('fine-tuning uses only new examples, preserves the last good model and carries over late clips',async()=>{
+ const {profile,owner,worker,store,id,api}=fixture()
+ const add=async n=>{
+  const clips=Array.from({length:n},()=>randomUUID())
+  for(const clip of clips)await store.set(id+'/ru/label/'+clip,'example')
+  return clips.sort()
+ }
+ const request=async()=>{
+  await api(profile,'request')
+  return (await (await api(owner,'queue')).json())[0]
+ }
+ const status=async()=>await (await api(profile,'status')).json()
+ const initial=await add(100)
+ const start=await request()
+ await api(owner,'approve',start)
+ await api(owner,'finish',{...start,matches:17},'first')
+ await add(5)
+ const first=await request()
+ await api(owner,'approve',first)
+ await api(owner,'finish',{...first,matches:5},'unused')
+ const fresh=await add(9)
+ assert.equal((await status()).newCount,9)
+ await api(profile,'request',{},null,409)
+ fresh.push(...await add(1))
+ const next=await request()
+ assert.equal(next.count,10)
+ assert.equal((await status()).state,'pending')
+ await api(worker,'base',next,null,403)
+ const m=await (await api(owner,'approve',next)).json()
+ assert.deepEqual(m.clips,fresh.sort())
+ assert.equal(m.evaluationSize,5)
+ assert.equal(await (await api(worker,'base',next)).text(),'first')
+ await api(worker,'sample',{...next,clip:initial[0]},null,403)
+ await api(owner,'finish',{...next,matches:1},'bad')
+ assert.equal((await status()).ready,first.job)
+ await api(worker,'base',next,null,403)
+ await api(profile,'request',{},null,409)
+ await add(15)
+ const retry=await request()
+ await api(owner,'approve',retry)
+ await api(owner,'finish',{...retry,matches:5},'second')
+ await add(5)
+ const confirm=await request()
+ await api(owner,'approve',confirm)
+ await add(1)
+ await api(owner,'finish',{...confirm,matches:4},'unused')
+ assert.equal((await status()).newCount,1)
+ assert.equal((await status()).ready,confirm.job)
+ await add(9)
+ const third=await request()
+ await api(owner,'approve',third)
+ assert.equal(await (await api(worker,'base',third)).text(),'second')
+})
+test('Modal jobs require renewed consent, owner decision, single-use dispatch and distinct credentials',async()=>{
+ const jobs=[]
+ const {store,profile,owner,worker,trainer,dispatcher,api,id}=fixture(async ticket=>{
+  await api(profile,'claim',{},ticket,403)
+  const task=await (await api(dispatcher,'claim',{},ticket)).json()
+  await api(dispatcher,'claim',{},ticket,409)
+  jobs.push(task)
+ })
+ for(let i=0;i<100;i++)await store.set(id+'/ru/label/'+randomUUID(),'label')
+ const consent='modal-v1'
+ await api(profile,'request',{},null,409)
+ await api(profile,'request',{consent})
+ const [job]=await (await api(owner,'queue')).json()
+ await api(owner,'approve',job,null,409)
+ await api(trainer,'approve',{...job,review:consent},null,403)
+ assert.equal(jobs.length,0)
+ await api(owner,'approve',{...job,review:consent})
+ assert.equal(jobs.length,1)
+ await api(worker,'manifest',jobs[0],null,403)
+ assert.equal((await (await api(trainer,'manifest',jobs[0])).json()).evaluationSize,20)
+ await api(owner,'finish',{...job,matches:17},'weights',403)
+ await api(trainer,'finish',{...job,matches:17},'weights')
+ const clip=randomUUID()
+ await api(profile,'clip',{clip},envelope())
+ await api(profile,'test',{...job,clip,consent},null,409)
+ for(let i=0;i<5;i++)await store.set(id+'/ru/label/'+randomUUID(),'label')
+ await api(profile,'request',{consent})
+ const [second]=await (await api(owner,'queue')).json()
+ await api(owner,'approve',{...second,review:consent})
+ await api(trainer,'finish',{...second,matches:4},'weights')
+ const task={...second,clip}
+ await api(profile,'test',task,null,409)
+ await api(profile,'test',{...task,consent})
+ await api(profile,'test',{...task,consent})
+ assert.equal(jobs.length,3)
+ assert.equal(jobs[2].clip,clip)
+ await api(worker,'result',jobs[2],'YWJj')
+ await purge(store,id)
+ assert.deepEqual((await store.list({prefix:''})).blobs,[])
+})
+test('five-clip screening, adaptive thresholds, fresh holdouts and negation guard',async()=>{
+ for(const [score,warnings,goal] of [[0,0,15],[1,0,15],[2,0,10],[3,0,5],[4,1,5],[4,0,5]]){
+  const {profile,owner,store,id,api}=fixture()
+  const add=async n=>{
+   const keys=Array.from({length:n},()=>randomUUID())
+   for(const k of keys)await store.set(id+'/ru/label/'+k,'label')
+   return keys
+  }
+  const screen=async()=>{
+   await api(profile,'request')
+   const [job]=await (await api(owner,'queue')).json()
+   return (await api(owner,'approve',job)).json()
+  }
+  await add(5)
+  const first=await screen()
+  assert.equal(first.evaluateOnly,true)
+  await api(owner,'finish',{...first,matches:score,wordScore:70,warnings},'weights')
+  const status=await (await api(profile,'status')).json()
+  assert.equal(status.remaining,goal)
+  assert.equal(status.report.wordScore,70)
+  assert.equal(status.confirm,score===4&&!warnings)
+  const fresh=await add(goal-1)
+  await api(profile,'request',{},null,409)
+  fresh.push(...await add(1))
+  const next=await screen()
+  assert.equal(next.evaluateOnly,status.confirm)
+  assert.ok(next.holdout.every(k=>fresh.includes(k)))
+  assert.equal(next.clips.length,status.confirm?5:goal+5)
+ }
+})
+test('60-clip intake uses 48 for fitting, then verifies on fresh recordings only',async()=>{
+ const {profile,owner,store,id,api}=fixture()
+ const add=async count=>{
+  const clips=Array.from({length:count},()=>randomUUID())
+  for(const clip of clips)await store.set(id+'/ru/label/'+clip,'example')
+  return clips.sort()
+ }
+ const run=async()=>{
+  await api(profile,'request')
+  const [job]=await (await api(owner,'queue')).json()
+  return (await api(owner,'approve',job)).json()
+ }
+ await add(60)
+ const first=await run()
+ assert.equal(first.screen,true)
+ assert.equal(first.clips.length-first.holdout.length,48)
+ assert.equal(first.evaluationSize,12)
+ const finish=(m,matches)=>api(owner,'finish',{job:m.job,profile:id,matches,wordScore:10,baseline:0},'model')
+ await finish(first,1)
+ const status=async()=>await (await api(profile,'status')).json()
+ assert.equal((await status()).remaining,15)
+ const fresh=await add(15)
+ const next=await run()
+ assert.equal(next.clips.length,75)
+ assert.deepEqual(next.holdout,fresh)
+ await finish(next,1)
+ assert.equal((await status()).report.stalled,true)
+})
+test('recordings are private to their profile and can be played back and deleted',async()=>{
+ const {profile,other,owner,worker,api,store,id}=fixture()
+ const c={clip:randomUUID()},bytes=randomBytes(4000)
+ await api(profile,'keep',{clip:'x'},bytes,403)
+ await api(profile,'keep',c,new Uint8Array(10),400)
+ await api(profile,'keep',c,bytes)
+ await api(profile,'keep',c,bytes)
+ await api(profile,'keep',c,randomBytes(4000),409)
+ assert(await store.getMetadata(id+'/ru/recordings/'+c.clip))
+ const r=await api(profile,'play',c)
+ assert.deepEqual(Buffer.from(await r.arrayBuffer()),bytes)
+ await api(profile,'play',{...c,lang:'en'},null,404)
+ await api(other,'play',c,null,404)
+ for(const role of [owner,worker])assert.notEqual((await api(role,'play',{...c,profile:id},null,400)).status,200)
+ assert.equal((await (await api(profile,'status')).json()).count,0)
+ await api(profile,'forget',c)
+ await api(profile,'play',c,null,404)
+ await api(profile,'keep',c,bytes)
+ await purge(store,id)
+ assert.equal((await store.list({prefix:id})).blobs.length,0)
 })

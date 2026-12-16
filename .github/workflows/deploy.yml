@@ -1,0 +1,72 @@
+# Tests every push and pull request.
+# A push to main deploys to production at https://ryadom-voice-pilot.netlify.app/.
+# A pull request from a branch of this repo gets a preview deploy. Its URL appears in the run summary.
+# Pull requests from forks are tested only: GitHub gives them no secrets, so they cannot deploy.
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install cryptography requests
+      - run: python -B -m unittest discover -s worker
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # Production deploys run one at a time, in push order.
+    concurrency:
+      group: deploy-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+      cancel-in-progress: false
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Stock Whisper Tiny and the browser runtime (about 65 MB), checked against scripts/SHA256SUMS.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            public/model
+            public/transformers.min.js
+            public/ort-wasm-simd-threaded.jsep.mjs
+            public/ort-wasm-simd-threaded.jsep.wasm
+          key: browser-assets-${{ hashFiles('scripts/SHA256SUMS') }}
+      - run: npm run setup
+      - name: Deploy to Netlify
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            target="--alias pr-${{ github.event.number }}"
+          else
+            target="--prod"
+          fi
+          npx --yes netlify-cli@27.29.0 deploy --build $target \
+            --message "${GITHUB_SHA::7} ${{ github.workflow }} #${{ github.run_number }}" --json > deploy.json
+          url=$(node -p "const d=require('./deploy.json');d.url||d.deploy_url")
+          echo "Deployed: $url"
+          echo "### Deployed to $url" >> "$GITHUB_STEP_SUMMARY"

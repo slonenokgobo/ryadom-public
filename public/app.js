@@ -1,31 +1,74 @@
+import {coaching} from './studio-locales.js'
 import {username,labels} from './username.js'
 import {t} from './language.js'
 import {lang,phrases,setup,voiceFor} from './language.js'
-import {fit} from './classifier.js'
 import {studio,clearUploads} from './studio.js'
-let model,session,priorProfile,priorLang,recording,testing=false
+let session,priorProfile,priorLang,recording
 import {connect,newCode} from './cloud.js'
-import {features,microphone,predict} from './sound.js'
+import {features,microphone} from './sound.js'
+import {measure,trim,wav,difference,change} from './history.js'
 const $=id=>document.getElementById(id)
 const text=(id,value)=>$(id).textContent=value
 const status=v=>text('status',v)
 const norm=s=>s.toLowerCase().trim().replace(/[.!?]+$/,'')
 let allRows=[]
 function selectRows(){rows=allRows.filter(r=>(r.lang||'ru')===lang)}
-let cloud,rows=[],practice=false,target=phrases[0],signature,finish,timer,worker,busy=false
+let cloud,rows=[],practice=true,target=phrases[0],signature,take,finish,timer,busy=false
+const tx=o=>o[lang]||o.en
+const L={
+ history:{en:'History',ru:'История'},
+ past:{en:'Earlier recordings',ru:'Прошлые записи'},
+ again:{en:'Record this phrase again',ru:'Записать фразу ещё раз'},
+ play:{en:'Play',ru:'Слушать'},
+ first:{en:'First recording',ru:'Первая запись'},
+ loading:{en:'Loading recording…',ru:'Загружаю запись…'},
+ unplayable:{en:'Could not play this recording.',ru:'Не удалось воспроизвести запись.'},
+ since:{en:'Latest compared with the first recording',ru:'Последняя запись по сравнению с первой'},
+ speech:{en:'Speaking time',ru:'Длительность речи'},
+ pauses:{en:'Pauses',ru:'Паузы'},
+ level:{en:'Loudness',ru:'Громкость'},
+ diff:{en:'Sound difference (0 = same as first)',ru:'Отличие звучания (0 = как в первой)'},
+ only:{en:'This is the first recording. Record the phrase again on another day to compare.',ru:'Это первая запись. Запишите фразу ещё раз в другой день, чтобы сравнить.'},
+ slower:{en:'Speech is slower than in the first recording.',ru:'Речь медленнее, чем в первой записи.'},
+ faster:{en:'Speech is faster than in the first recording.',ru:'Речь быстрее, чем в первой записи.'},
+ quieter:{en:'The voice is quieter than in the first recording.',ru:'Голос тише, чем в первой записи.'},
+ morePauses:{en:'There are more pauses than in the first recording.',ru:'Пауз больше, чем в первой записи.'},
+ steady:{en:'No large change from the first recording.',ru:'Заметных изменений по сравнению с первой записью нет.'},
+ caveat:{en:'The microphone, the room and the distance also change these numbers. Record the same way each time and look at the trend across several recordings, not at one.',ru:'Микрофон, помещение и расстояние тоже влияют на эти числа. Записывайте одинаково и смотрите на изменения за несколько записей, а не по одной.'},
+ seconds:{en:'s',ru:'с'},
+ points:{en:'pts',ru:'п.'}
+}
 const find=s=>rows.find(r=>norm(r.text)===norm(s))
 function button(label,fn){
  const b=document.createElement('button')
  b.textContent=label;b.onclick=fn
  return b
 }
+let practiceCount=0,lastSave=0
+function rest(paused){
+ $('activity').hidden=paused
+ $('rest').hidden=!paused
+ if(paused){
+  window.speechSynthesis?.cancel()
+  $('resume').focus()
+ }
+}
+$('pause').onclick=()=>rest(true)
+$('resume').onclick=()=>{rest(false);$('record').focus()}
 function refresh(){
  if(!session||priorProfile!==cloud||priorLang!==lang){
   session?.close()
+  practiceCount=0
+  text('pause',coaching[lang][2])
+  text('restMessage',coaching[lang][3])
+  text('resume',coaching[lang][4])
   priorProfile=cloud;priorLang=lang
-  session=studio(cloud,lang)
+  session=studio(cloud,lang,allowed=>{
+   $('modes').hidden=!allowed
+   $('talk').disabled=busy||!allowed
+   if(!allowed&&!practice)mode(true)
+  })
  }
- model=fit(rows)
  text('profile',cloud?.username?'@'+cloud.username:cloud?t(42)+' · '+rows.length:t(2))
  text('handle',cloud?.username?'@'+cloud.username:'')
  text('usernameLabel',labels[lang][0])
@@ -33,7 +76,9 @@ function refresh(){
  text('claim',labels[lang][0]+' ✓')
  text('rememberLabel',t(35))
  $('claim').hidden=!cloud
- $('nameEntry').hidden=!!cloud?.username
+ $('nameEntry').hidden=!cloud||!!cloud.username
+ $('registration').hidden=true
+ text('reveal',t(33))
  text('stats',t(43)+' '+rows.length)
  $('signedIn').hidden=!cloud
  $('signedOut').hidden=!!cloud
@@ -42,42 +87,49 @@ function refresh(){
  const shortcuts=rows.length?rows.slice(0,6).map(r=>r.text):[t(45),t(46),t(47),t(48)]
  $('quick').replaceChildren(...shortcuts.map(t=>button(t,()=>choose(t))))
 }
-let sequence=0, cancelInference
-function interrupt(){
- sequence++
- cancelInference?.()
-}
+let sequence=0
+function interrupt(){sequence++}
 $('draft').oninput=interrupt
 function reset(){
  interrupt()
+ $('activity').classList.remove('reviewing')
+ text('record',t(10))
  recording=null
  signature=null
+ take=null
  $('options').hidden=$('learn').hidden=true
- $('suggestions').replaceChildren()
+ $('message').hidden=practice
  $('draft').value=''
 }
 function choose(s){
  if(practice)mode(true,s)
  else{interrupt();$('draft').value=s;status(t(49))}
 }
-function mode(isPractice,s=target,test=false){
- testing=test
- $('testVoice').setAttribute('aria-pressed',String(test))
+function mode(isPractice,s=target){
+ if(!isPractice&&!session.canTalk())return
+ rest(false)
+ practice=isPractice
+ $('shortcuts').hidden=practice
+ $('clear').hidden=practice
+ text('learn',practice?({ru:'Сохранить фразу',en:'Save phrase'}[lang]||t(16)):t(16))
+ $('pause').hidden=!practice
+ $('speak').hidden=practice
+ $('studio').hidden=!practice
  window.speechSynthesis?.cancel()
  reset()
- practice=isPractice;target=s
+ target=s
  $('practice').setAttribute('aria-pressed',String(practice))
- $('talk').setAttribute('aria-pressed',String(!practice&&!testing))
+ $('talk').setAttribute('aria-pressed',String(!practice))
  $('training').hidden=$('pick').hidden=!practice
+ text('past',tx(L.past))
+ $('past').hidden=!practice||!find(s)?.history?.length
  text('tag',practice?t(50):t(5))
  text('title',practice?s:t(6))
  if(practice)$('draft').value=s
- if(test)text('tag',session.tr('Personal Whisper · Test','Личная модель · Тест'))
- status(practice?t(51):t(9))
+ status(practice?({ru:'Можно остановиться после любой фразы и продолжить в другой день.',en:'You can stop after any phrase and come back another day.'}[lang]||t(51)):t(9))
 }
 $('practice').onclick=()=>mode(true)
 $('talk').onclick=()=>mode(false)
-$('testVoice').onclick=()=>mode(false,target,true)
 $('clear').onclick=()=>{interrupt();$('draft').value='';$('draft').focus()}
 $('skip').onclick=()=>mode(true,phrases[(phrases.indexOf(target)+1)%phrases.length])
 function speak(s){
@@ -92,29 +144,12 @@ function speak(s){
  synth.speak(u)
 }
 window.speechSynthesis?.getVoices()
-$('speak').onclick=()=>speak($('draft').value)
+$('speak').onclick=()=>session.canTalk()&&!practice&&speak($('draft').value)
 $('hear').onclick=()=>speak(target)
 function lock(value){
  busy=value
  document.querySelectorAll('button:not(#languages button),textarea,input').forEach(el=>el.disabled=value)
-}
-function transcribe(samples){
- return new Promise(resolve=>{
-  function done(s){
-   cancelInference=null
-   clearTimeout(timeout)
-   if(!s){worker?.terminate();worker=null}
-   resolve(s)
-  }
-  cancelInference=()=>done('')
-  const timeout=setTimeout(()=>done(''),60000)
-  try{
-   worker??=new Worker('/worker.js',{type:'module'})
-   worker.onerror=()=>done('')
-   worker.onmessage=e=>done(e.data.text||'')
-   worker.postMessage({samples,lang},[samples.buffer])
-  }catch{done('')}
- })
+ $('talk').disabled=value||!session.canTalk()
 }
 async function stop(){
  if(!finish)return
@@ -126,23 +161,25 @@ async function stop(){
  text('record',t(10))
  try{
   const samples=end().subarray(0,480000)
-  recording=session.record(samples)
   signature=features(samples)
-  const options=practice||testing?[]:predict(rows,signature,model)
-  $('suggestions').replaceChildren(...options.map(s=>button(s,()=>choose(s))))
-  $('options').hidden=$('learn').hidden=false
+  const measured=measure(samples)
+  take={...measured,audio:trim(samples,measured)}
+  recording=session.record(samples)
+  $('pause').hidden=true
+  $('message').hidden=$('learn').hidden=false
+  $('options').hidden=practice
   if(practice){
    $('draft').value=target
-   status(t(55))
+   $('activity').classList.add('reviewing')
+   text('record',({ru:'Записать заново',en:'Record again'}[lang]||t(10)))
+   status(({ru:'Вы сказали именно это? Если нужно, исправьте текст и сохраните фразу.',en:'Is this what you said? Edit the words if needed, then save.'}[lang]||t(55)))
   }else{
    const turn=++sequence
-   status(testing?session.tr('Waiting for your personal model…','Ожидаем ответ личной модели…'):worker?t(56):t(57))
-   const resultTask=testing?(recording?.test()||Promise.resolve('')):transcribe(samples)
-   resultTask.catch(()=>'').then(result=>{
+   status(t(56))
+   recording.test().catch(()=>'').then(result=>{
     if(sequence!==turn)return
     $('draft').value=result.slice(0,240)
-    if(testing&&!result)return status(session.tr('No transcript. The Mac may be offline. Please retry.','Нет текста. Возможно, Mac не в сети. Повторите попытку.'))
-    status((result?t(58)+' ':t(59)+' ')+(options.length?t(60):''))
+    status(result?t(58):t(59))
    })
   }
  }catch(e){status(e.message==='short-audio'?t(97):e.message)}
@@ -150,7 +187,8 @@ async function stop(){
 }
 $('record').onclick=async()=>{
  if(finish)return stop()
- if(busy)return
+ if(busy||(!practice&&!session.canTalk()))return
+ if(!await session.authorize(t(10)))return
  interrupt()
  window.speechSynthesis?.cancel()
  lock(true)
@@ -184,18 +222,37 @@ $('learn').onclick=async()=>{
  interrupt()
  const old=find(label)
  if(!old&&allRows.length>=200)return status(t(68))
- const item={lang,text:label,samples:[signature,...(old?.samples||[])].slice(0,3),date:Date.now()}
+ const item={lang,text:label,samples:[signature,...(old?.samples||[])].slice(0,3),date:Date.now(),
+  baseline:old?.baseline,history:old?.history||[]}
+ const saved=take
  lock(true)
  status(t(69))
  try{
-  if(recording&&session.enabled())await recording.label(label)
+  await recording.label(label)
+  // Every saved recording is kept. The first one stays the reference for later comparisons.
+  if(cloud&&saved){
+   const id=crypto.randomUUID()
+   await cloud.recordings.keep(lang,id,wav(saved.audio))
+   item.baseline??=signature
+   const {speech,pause,level}=saved
+   item.history=[{id,date:item.date,speech,pause,level,diff:difference(item.baseline,signature)},...item.history]
+  }
   await update([item,...rows.filter(r=>r!==old)])
   signature=null
   $('learn').hidden=true
-  status(cloud?t(70):t(71))
+  if(practice){
+   mode(true,nextPhrase())
+   const now=Date.now()
+   if(now-lastSave>=10*60*1000)practiceCount=0
+   lastSave=now
+   if(++practiceCount%10===0)rest(true)
+  }
+  text('saving','')
+  status(t(70))
  }catch(e){status(t(72)+' '+e.message)}
  finally{lock(false)}
 }
+function nextPhrase(){return phrases.find(s=>!find(s))||phrases[(phrases.indexOf(target)+1)%phrases.length]}
 function library(){
  const query=$('search').value.trim()
  $('custom').hidden=!query
@@ -210,10 +267,19 @@ function library(){
    const meta=document.createElement('small')
    meta.textContent=t(73)+' '+row.samples.length+' · '+new Date(row.date).toLocaleDateString(lang)
    select.append(meta)
+   if(row.history?.length){
+    const past=button(tx(L.history)+' · '+row.history.length,()=>{$('library').close();showHistory(row)})
+    past.className='takes'
+    div.append(past)
+   }
    const del=button('×',async()=>{
     if(!confirm(t(74)+' «'+s+'»?'))return
     lock(true)
-    try{await update(rows.filter(r=>r!==row));library()}catch(e){alert(e.message)}
+    try{
+     await update(rows.filter(r=>r!==row))
+     for(const h of row.history||[])cloud?.recordings.forget(lang,h.id).catch(()=>{})
+     library()
+    }catch(e){alert(e.message)}
     finally{lock(false)}
    })
    del.ariaLabel=t(75)+' '+s
@@ -222,18 +288,103 @@ function library(){
   return div
  }))
 }
+let player,shown
+const heard=new Map()
+const signed=(n,unit)=>(n>0?'+':n<0?'−':'±')+Math.abs(n)+' '+unit
+const when=d=>new Date(d).toLocaleString(lang,{dateStyle:'medium',timeStyle:'short'})
+function summary(list){
+ if(list.length<2)return [tx(L.only)]
+ const first=list.at(-1),d=change(first,list[0])
+ const notes=[]
+ if(d.speech>=15)notes.push(tx(L.slower))
+ if(d.speech<=-15)notes.push(tx(L.faster))
+ if(d.pause>=10)notes.push(tx(L.morePauses))
+ if(d.level<=-6)notes.push(tx(L.quieter))
+ return [tx(L.since)+' ('+when(first.date)+'):',
+  tx(L.speech)+' '+signed(d.speech,'%'),tx(L.pauses)+' '+signed(d.pause,tx(L.points)),
+  tx(L.level)+' '+signed(d.level,'dB'),tx(L.diff)+' '+d.diff,
+  ...(notes.length?notes:[tx(L.steady)])]
+}
+async function play(id){
+ player?.pause()
+ text('historyStatus',tx(L.loading))
+ try{
+  if(!heard.has(id))heard.set(id,URL.createObjectURL(new Blob([await cloud.recordings.play(lang,id)],{type:'audio/wav'})))
+  player=new Audio(heard.get(id))
+  await player.play()
+  text('historyStatus','')
+ }catch{text('historyStatus',tx(L.unplayable))}
+}
+function showHistory(row){
+ shown=row
+ const list=row.history||[]
+ text('historyTitle',row.text)
+ text('historyStatus','')
+ text('again',tx(L.again))
+ text('caveat',tx(L.caveat))
+ $('trend').replaceChildren(...summary(list).map(line=>{
+  const span=document.createElement('span')
+  span.textContent=line
+  return span
+ }))
+ $('takes').replaceChildren(...list.map((h,i)=>{
+  const li=document.createElement('li')
+  const b=button(tx(L.play)+' · '+when(h.date),()=>play(h.id))
+  const meta=document.createElement('small')
+  meta.textContent=[i===list.length-1?tx(L.first):'',h.speech+' '+tx(L.seconds),tx(L.pauses)+' '+h.pause+'%',
+   h.level+' dB',tx(L.diff).split(' (')[0]+' '+h.diff].filter(Boolean).join(' · ')
+  b.append(meta)
+  li.append(b)
+  return li
+ }))
+ $('archive').showModal()
+}
+$('archive').onclose=()=>player?.pause()
+$('again').onclick=()=>{$('archive').close();mode(true,shown.text);$('record').focus()}
+$('past').onclick=()=>{const row=find(target);if(row)showHistory(row)}
 $('pick').onclick=$('all').onclick=()=>{
  $('search').value='';library();$('library').showModal()
 }
 $('custom').onclick=()=>{$('library').close();choose($('search').value.trim())}
 $('search').oninput=library
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close())
-$('profile').onclick=()=>{text('notice','');$('account').showModal()}
+function accountMode(create){
+ text('notice','')
+ $('loginForm').hidden=create
+ $('registration').hidden=$('nameEntry').hidden=!create
+ $('showLogin').setAttribute('aria-pressed',String(!create))
+ $('showCreate').setAttribute('aria-pressed',String(create))
+ if(create)$('key').value=''
+ $('account').scrollTop=0
+}
+function openAccount(create=false){
+ text('notice','')
+ if(!cloud)accountMode(create)
+ $('account').showModal()
+ $('account').scrollTop=0
+ if(!cloud)$(create?'username':'key').focus()
+}
+$('profile').onclick=$('openProfile').onclick=()=>openAccount()
+$('openCreate').onclick=()=>openAccount(true)
+$('showCreate').onclick=()=>{accountMode(true);$('username').focus()}
+$('showLogin').onclick=()=>{accountMode(false);$('key').focus()}
+function cleanKey(value){
+ return value.replace(/[\s\u200b-\u200f\ufeff]/g,'').toLowerCase()
+}
+$('username').onpaste=e=>{
+ const value=cleanKey(e.clipboardData.getData('text'))
+ if(!/^[a-f0-9]{40}$/.test(value))return
+ e.preventDefault()
+ if(cloud)return
+ accountMode(false)
+ $('key').value=value
+ $('key').focus()
+}
 function hideSecret(){
  $('secret').hidden=true;text('secret','');text('reveal',t(33))
  $('key').value=''
 }
-$('account').onclose=hideSecret
+$('account').onclose=()=>{hideSecret();$('rememberLogin').checked=false}
 $('reveal').onclick=()=>{
  if(!$('secret').hidden)return hideSecret()
  text('secret',cloud.code);$('secret').hidden=false;text('reveal',t(76))
@@ -250,7 +401,13 @@ async function task(fn){
  lock(true)
  text('notice',t(79))
  try{const msg=await fn();refresh();text('notice',msg||'')}
- catch(e){text('notice',e.message||t(80))}
+ catch(e){
+  if(!cloud&&e.message===labels[lang][1]){
+   accountMode(false)
+   $('key').focus()
+   text('notice',t(29)+' '+t(30))
+  }else text('notice',e.message||t(80))
+ }
  finally{lock(false)}
 }
 function getName(){
@@ -279,20 +436,27 @@ $('create').onclick=()=>{
   $('username').value=''
   if($('rememberNew').checked)localStorage.setItem('voiceKey',cloud.code)
   else localStorage.removeItem('voiceKey')
-  status(t(82))
+  mode(true,nextPhrase())
   return t(83)
  })
 }
-async function signIn(code){
+async function signIn(code,remember=false){
  const profile=await connect(code)
+ if(remember)localStorage.setItem('voiceKey',code)
  cloud=profile;allRows=profile.rows;selectRows()
  registration=null
  $('username').value=''
- hideSecret();mode(false)
- status(t(84)+' '+rows.length)
+ hideSecret();mode(true,nextPhrase())
+
  $('account').close()
 }
-$('login').onclick=()=>task(()=>signIn($('key').value.trim().toLowerCase()))
+$('loginForm').onsubmit=e=>{
+ e.preventDefault()
+ if(busy||cloud)return
+ const code=cleanKey($('key').value)
+ const remember=$('rememberLogin').checked
+ task(()=>signIn(code,remember))
+}
 $('reload').onclick=()=>task(async()=>{
  allRows=await cloud.read();selectRows()
  status(t(85))
@@ -301,7 +465,8 @@ $('reload').onclick=()=>task(async()=>{
 function leave(){
  localStorage.removeItem('voiceKey');hideSecret()
  cloud=null;allRows=[];rows=[];target=phrases[0]
- mode(false)
+ player?.pause();heard.forEach(url=>URL.revokeObjectURL(url));heard.clear()
+ mode(true)
  $('results').replaceChildren();$('search').value=''
  $('rememberNew').checked=$('consent').checked=false
  $('username').value=''
@@ -314,14 +479,17 @@ $('remove').onclick=()=>{
 }
 refresh()
 setup(()=>{
- interrupt()
- const draft=practice?'':$('draft').value
  selectRows()
- mode(false,phrases[0])
- if(!practice)$('draft').value=draft
+ mode(true,phrases.find(s=>!find(s))||phrases[0])
  refresh()
 })
 const saved=localStorage.getItem('voiceKey')
 if(saved)task(async()=>{
  try{await signIn(saved)}catch{status(t(90))}
-})
+}).then(openLoginLink)
+else openLoginLink()
+function openLoginLink(){
+ if(location.hash!=='#login'||cloud)return
+ if($('languages').open)$('languages').addEventListener('close',openLoginLink,{once:true})
+ else openAccount()
+}

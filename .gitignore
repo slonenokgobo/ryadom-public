@@ -30,4 +30,3 @@ adapters/
 public/model/
 public/transformers.min.js
 public/ort-wasm*
-public/training-key.js

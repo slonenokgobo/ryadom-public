@@ -1,6 +1,8 @@
-# Ryadom
+# Рядом
 
-A multilingual speech assistant built around in-browser Whisper Tiny, with optional encrypted speech features and owner-approved personal models.
+Multilingual speech assistance pilot at https://ryadom-voice-pilot.netlify.app/
+
+See the [development plan](PLAN.md) for priorities, evaluation criteria and the proposed pilot timeline.
 
 ## Language selection
 
@@ -9,15 +11,17 @@ On first visit the country function returns only a country code from Netlify req
 public/packs.js contains 102 interface entries and 100 practice phrases per locale. The additional translations were drafted with M2M100 and partially edited. Native review is still needed. The hosted app never calls a translation API. Speech recognition and playback use the selected language. No translation between languages is performed.
 
 ## Try it
-1. Open Мой профиль and choose a unique username and create a private profile. Store the generated secret in a password manager. Anyone with this key can decrypt, change or remove the profile. There is no key recovery. Remembering a key stores it in localStorage on that device.
-2. In Обучение select an everyday phrase or type a custom one. Tap Начать запись and Стоп. Correct the caption before pressing Запомнить пример. Repeat as speech changes.
-3. In Разговор record a short utterance. Personal suggestions appear independently of Whisper. Edit or choose a suggestion and press Озвучить to speak with a local system voice in the selected language. The editable text can be shown if a voice is unavailable. Use Запомнить пример only if the caption matches the recording.
+1. Choose Create profile and enter a unique username. If you have a key, choose Sign in with key instead. Store the generated secret in a password manager. Anyone with this key can decrypt, change or remove the profile. There is no key recovery. Remembering a key stores it in localStorage on that device.
+2. Tap Start recording and confirm permission on first use. Read the phrase aloud, stop, correct the text and press Save phrase. The first recognition check becomes available after five confirmed recordings for this profile and language. Return with the same key to continue over several days.
+3. Request a check and return after owner approval. Follow the remaining count for the next check. When verification succeeds, select Talk to record a message. Check the transcript before pressing Speak. You can also type or choose a saved phrase.
 4. Sign in with the same key on a second device. Use Обновить профиль before making changes if another device was used. A stale write is refused. Refresh and retry a failed save before leaving.
 5. Все фразы → × forgets one phrase's examples. Мой профиль → Удалить профиль и примеры deletes the cloud object plus the encrypted Whisper features, requests, transcripts and adapters. Sign out of other devices to clear remembered keys and their in-memory copies.
 
+Practice offers a break after every 10 confirmed examples. The count resets after 10 minutes between saves, reloading the page, switching profiles or switching languages. Take a break hides recording controls until you resume. Breaks do not disable saving or erase examples.
+
 ## Design and limits
-- 30-second input limit. Multilingual Whisper Tiny q8 via Transformers.js 3.8.1 and ONNX Runtime Web. The roughly 65 MB first download comes from this site. Model files from Xenova/whisper-tiny. Local speech synthesis depends on installed voices.
-- Raw microphone samples stay in browser memory. A 12-coefficient cepstral representation with up to 80 frames is retained for each confirmed example. Treat these features as sensitive. The per-profile classifier uses six temporal bins and fits a weighted softmax layer on each update. Its logits adjust dynamic time warping rankings. Up to 200 phrases and three recent examples each. The browser Whisper weights are fixed. Suggestions can include poor matches. No background learning from guesses.
+- Recordings are limited to 30 seconds. Speech synthesis depends on installed local voices. Personal transcription runs on Modal.
+- The quick phrase library stores up to 200 phrases and the three most recent examples per phrase. The separate training archive counts every confirmed recording, including repeats.
 - Browser AES-GCM encryption with a random IV. The random 160-bit recovery code derives separate authentication and encryption values. The function hashes the bearer value to address an opaque object in Netlify Blobs. Conditional writes use the profile revision. Hosting still sees IP, request times and sizes. The application origin and device must be trusted. No automatic caregiver access. Personal Whisper inputs use separate encryption as described below.
 - Experimental. Not validated for ALS speech, emergency use or clinical deployment. Before wider release evaluate accessibility, accuracy across speakers and devices, key management, privacy obligations, abuse controls and resource limits.
 
@@ -27,59 +31,51 @@ Use Node 22 or later. Run these commands from the repository root.
 ```sh
 npm ci
 npm run setup
-npm test
-python3 -m http.server 8000 --bind 127.0.0.1 --directory public
+node --test
 ```
 
-Open http://localhost:8000/?lang=en for temporary mode. Setup downloads about 65 MB of pinned stock Whisper Tiny and Transformers.js browser assets, checks SHA-256 digests and creates an empty training key module. The app serves these assets locally. The repository excludes personal models, recordings and credentials.
+`npm run setup` downloads about 65 MB of pinned stock Whisper Tiny and Transformers.js browser assets into `public/` and checks their SHA-256 digests against `scripts/SHA256SUMS`. They are not stored in the repository. The public directory can then be served over localhost to preview onboarding. Cloud tests require Netlify Functions and Blobs. Use an isolated test site or unique disposable test profiles.
 
-Profiles require Netlify Functions and Blobs. Deploy public and netlify/functions together using netlify.toml. Set RYADOM_HOST in the production functions environment to the canonical hostname without a scheme. Other hosts use sandbox storage. Use isolated test sites with synthetic data. Personal model uploads stay hidden until a training public key is provisioned.
+Every push to `main` on GitHub is tested and deployed to production by `.github/workflows/deploy.yml`. Changes from other people arrive as pull requests that need an approval before merging.
 
 ## Usernames and access
 
 A username is a public-style label, never a credential. New profiles require 3–24 letters, numbers, underscores or hyphens, starting with a letter or number. The server normalizes Unicode and case. A conditional insert reserves each name for one profile across all languages. Existing unnamed profiles can claim a name using their existing private key. The server sees the username and stores it in profile metadata. Do not put personal information in it. A hashed reservation remains after deletion so another person cannot reuse the handle. Saving a key on a shared browser could let the next user access the profile. A new device requires the private key.
 
-## Optional Personal Whisper features
+## Personal speech training
 
-Sign into a profile and opt in under Personal Whisper separately for each browser, profile and language. For every stopped recording, the browser computes an 80 × 3000 Whisper log-mel spectrogram from 16 kHz mono samples. It encrypts these features before queuing them locally or uploading. The website has no audio playback, recovery or export path for microphone recordings. The Speak button synthesizes text. A failed transfer stays encrypted in IndexedDB and retries on reconnect or login with the same profile or via Retry. Wait for the saved indicator before closing the page. Unchecking the box pauses further uploads. It does not erase the archive.
+Sign into a profile and authorize uploads on first use separately for each browser, profile and language. For every valid recording, the browser computes an 80 × 3000 Whisper log-mel spectrogram from 16 kHz mono samples. It encrypts these features before queuing them locally or uploading. Training and recognition never receive audio. The website has no recovery or export path for microphone recordings. The Speak button synthesizes text. A failed transfer stays encrypted in IndexedDB and retries on reconnect or login with the same profile or via Retry. Wait for the saved indicator before closing the page. Pause saving stops further uploads. It does not erase the archive.
 
-Each input and confirmed training label uses an independent AES-256-GCM key wrapped with RSA-OAEP SHA-256 for the training Mac. The browser binds the ciphertext to the profile, language, clip and data type. Test answers are encrypted using a random reply key retained in memory in the recording tab and sent inside the encrypted input. A user profile key grants no feature download access. Approvers receive clip identifiers. Only a separate worker credential can retrieve sealed inputs during approved training or queued inference. No client can read the original waveform from the server because the official client never sends it.
+### Recording history
 
-Treat spectrograms as sensitive. They may allow approximate speech reconstruction. Anyone controlling the training Mac and its Keychain, or able to modify the delivered app, remains in the trust boundary. The operator must protect both the account and deployed code. Private keys are local to the Mac. The hosting provider can see metadata and trained adapters. Never treat this processing as anonymous. The upload endpoint checks envelope format and length. It cannot verify the contents of arbitrary data supplied by a modified client. The archive is separate from quick suggestions. Forgetting a quick phrase does not purge the archive. Delete the profile to erase both, then sign out on other devices. In-flight processing may have already read data. Use this prototype only with informed participants.
+When a phrase is saved, the browser trims the silence around it and encodes it as 16 kHz 16-bit WAV. It then encrypts the WAV with AES-256-GCM, using a key derived from the private profile key (`voice-v1-audio`). The language and recording id are bound as additional data. Netlify stores only the ciphertext under `recordings/` (`op=keep`), returns it to the same profile (`op=play`), and deletes it on `op=forget` or profile deletion. Owner, worker and trainer keys cannot reach it, and Modal never receives it.
 
-1. In Practice read the displayed prompt. Stop, correct the text and click Save example. Encrypted features upload automatically, but only confirmed captions are eligible for training. Check the confirmed count. Request Train freezes that list for the current language.
-2. On the owner's Mac open worker/Review.command. Select the numbered request by profile identifier and language, then type APPROVE to train locally or REJECT to decline. The console uses a separate owner credential. The browser and the inference worker cannot approve. No paid GPU API is configured. Hosting and bandwidth usage still apply.
-3. Keep the console open after training. On the site refresh the model status and select Test to speak freely. To resume transcription later open worker/Test.command. Stop with Ctrl+C. This worker polls every six seconds while open, so close it outside test sessions. An offline worker cannot answer the browser timeout. Talk always uses the unchanged in-browser model. Test is experimental and may return incorrect or offensive guesses. Check every transcript.
-4. Approval runs five epochs of rank-8 Whisper Tiny LoRA on encoder and decoder attention for the approved snapshot. It starts from pretrained Tiny each time. This is training, not a held-out evaluation. A previous successful adapter remains available while a new one is pending.
+Each saved phrase keeps all of its recordings, newest first, in the encrypted profile (`history`). Repeating a phrase adds a recording and never replaces an earlier one. Each entry stores:
 
-## Optional operator setup on macOS
+- speaking time: the seconds from first to last sound
+- pauses: the share of that time spent in silences of 200 ms or more
+- loudness: the average level of the sounding frames in dBFS
+- sound difference: the DTW distance between this recording's cepstral fingerprint and the first recording's
 
-Use a separate macOS account for each deployment. Protect the login keychain and the local configuration directory. Create a Python 3.12 virtual environment and provision your own keys before deploying personal training.
+The history dialog (*Earlier recordings* in practice, or *History* in the phrase list) plays any recording and compares the latest with the first. It flags speech that is at least 15% slower or faster, pauses up by at least 10 points, and a level down by at least 6 dB. The microphone, the room and the distance change these numbers too, so they show a trend over time, not a diagnosis. Deleting a phrase deletes its recordings.
 
-```sh
-python3.12 -m venv .venv
-.venv/bin/pip install -r worker/requirements.txt
-.venv/bin/python -B -m unittest discover -s worker
-.venv/bin/python worker/feature_keys.py
-```
+Each input and confirmed training label uses an independent AES-256-GCM key wrapped with RSA-OAEP SHA-256 for the Modal workers. The browser binds the ciphertext to the profile, language, clip and data type. Talk answers are encrypted using a random reply key retained in memory in the recording tab and sent inside the encrypted input. A user profile key grants no feature download access. Reviewers see the profile reference, language and count. Only a separate worker credential can retrieve sealed inputs during approved training or queued inference. No client can read the original waveform from the server because the official client never sends it.
 
-The last command generates a private key in macOS Keychain and exports its public key into the ignored public/training-key.js file. Deploy from this prepared checkout or supply that public module separately in your build. A fresh clone has no access to the private key. Losing it makes encrypted training data unreadable.
+Treat spectrograms as sensitive. They may allow approximate speech reconstruction. Modal decrypts voice data and labels in the compute container. Protect access to the Modal workspace, the original key backup, and the deployed app. The operator must protect both the account and deployed code. The decryption key is stored in Modal Secrets. A recovery copy remains in the original Keychain. The hosting provider can see metadata and trained adapters. Never treat this processing as anonymous. The upload endpoint checks envelope format and length. It cannot verify the contents of arbitrary data supplied by a modified client. The archive is separate from the quick phrase library. Forgetting a quick phrase does not purge the archive. Delete the profile to erase both, then sign out on other devices. In-flight processing may have already read data. Use this prototype only with informed participants.
 
-1. Create a private directory at ~/.config/ryadom-local with mode 700. In that directory put the trusted HTTPS origin of your deployment in a file named site. The worker sends credentials to that origin.
-2. Generate two independent random 32-byte values as lowercase hexadecimal strings. Save them in files named owner and worker with mode 600 in that directory. Never commit these files.
-3. Set RYADOM_OWNER_HASH and RYADOM_WORKER_HASH in the production functions environment to the lowercase SHA-256 digests of the corresponding trimmed hex strings. These are verifiers. Do not enter raw credentials. Redeploy after configuration.
-4. Save an unmodified multilingual openai/whisper-tiny Transformers checkpoint, including the tokenizer and safetensors weights, at ~/.config/ryadom-local/whisper-tiny. The worker loads this model offline. The browser ONNX model is separate.
-5. Run worker/Review.command for manual approval. Keep the Mac connected during training and testing. Open worker/Test.command to resume inference after restarting.
+1. In Practice read the displayed prompt. Stop, correct the text and click Save phrase. Encrypted features upload automatically, but only confirmed captions are eligible for training. Check the confirmed count. Requesting a check freezes that list for the current language.
+2. Open https://ryadom-voice-pilot.netlify.app/review.html from any trusted device. Use the private owner key from the password manager (initially ~/.config/ryadom/owner). Match the profile reference and language before approving. The review page keeps the credential in memory until sign-out. Approving starts billable compute. Check this page for new requests. The old Mac and Telegram scripts do not control production.
+3. With 5–9 examples, the worker checks the original Whisper Tiny without training. With 10 or more it reserves 20% rounded up, at least five and at most the number of fresh recordings, from the front of the sorted random UUIDs. The rest train a rank-8 LoRA adapter for five epochs. At the first such check it also scores five training clips before optimization as a baseline. No held-out clip enters that training run. Repeated phrases may occur in both sets.
+4. The worker uses Talk decoding settings. A pass requires at least 80% exact phrase matches after normalization. A change to a tracked Russian or English negation blocks the pass. This simple word list cannot detect every meaning change. Word accuracy is a separate diagnostic, calculated as 100 × (1 − word error rate), floored at zero and rounded. Whitespace tokenization has limitations for languages without word spaces. The first pass freezes a candidate. A second pass on at least five fresh recordings with the same weights unlocks Talk. The previous verified model stays active throughout updates.
+5. After a failed check, save 5 fresh recordings for scores of at least 60%, 10 for 40% to below 60%, or 15 below 40%. The next training run reuses the accumulated examples since the last verified model and reserves only fresh recordings for verification. A failed repeat with no increase in exact accuracy triggers a review reminder. Optional updates start with 10 new recordings and a lower learning rate. Examples saved after a snapshot count toward the next batch.
+6. Talk sends a recording when you press Stop. Netlify creates a one-time dispatch ticket. A Modal web function redeems it and starts the recognition worker, which loads the verified adapter, decrypts the input in memory and returns an encrypted transcript via Netlify. The browser checks for a reply every two seconds for up to three minutes. A cold start may take longer than a subsequent request.
 
-## Telegram approvals on the Mac
+## Production deployment
 
-The private bridge polls the existing owner queue and Telegram. It does not expose a webhook, open a public port, or give Telegram the app's owner credential. The additional Python dependency in the local environment is keyring==25.7.0. Use a dedicated bot without a webhook or another polling process.
+Netlify serves the app and stores encrypted features, labels, requests, adapters and encrypted replies. Only the canonical hostname can invoke production compute. Preview hosts use sandbox storage and the local worker protocol. Existing profiles must confirm the new Modal processing notice before starting practice or Talk. Older pending requests must be resubmitted. Existing verified adapters and archived examples stay in place.
 
-1. Create a bot with /newbot in the verified @BotFather chat. Keep its token private.
-2. Open worker/Telegram Setup.command in Terminal. Wait for the hidden token prompt. Paste the token once and press Return. Never paste it into a shell command, a message or the repository.
-3. Check the bot username shown by Terminal. Send the one-time /start command to that bot in a private chat within ten minutes. Verify the Telegram username and numeric ID displayed locally before entering PAIR. Keychain stores the token and paired ID under Ryadom local Telegram. The bridge sends a connection message and begins checking requests.
-4. Keep that Terminal open with the Mac awake and connected. After quitting or restarting, open worker/Telegram.command to reconnect using Keychain. Use /status to check connectivity and /pending to refresh the buttons. Reissuing pending requests invalidates the previous buttons.
-5. The alert includes a shortened profile reference, language, clip count and training settings. Approve starts the existing five-epoch local Tiny job. Reject closes the request. The server records only the first decision. Multiple approvals run sequentially. Leave the bridge open until completion. After successful training it also serves Test. To test a prior model after restarting, open worker/Test.command.
-6. Stop the bridge with Ctrl+C before changing accounts. To replace a compromised token revoke it with BotFather, then run setup again with the new token. To remove the pairing delete the Ryadom local Telegram item from Keychain Access. Protect the Mac account and Telegram session as both have approval authority.
+Modal runs the ryadom-voice app defined in worker/modal_app.py. Modal and Netlify require no always-on local process. Deploy the Modal app first using the Modal CLI from the repository root with WHISPER_TINY pointing to the matching Whisper Tiny checkpoint directory. The default deploy selects an NVIDIA T4. Set RYADOM_COMPUTE=cpu for CPU operation. Run the deployed check function and compare its public key fingerprint against public/training-key.js before switching traffic. Keep netlify/lib/modal.mjs pointed at the exact deployed dispatch endpoint. Deploy public and netlify/functions together. Verify the review, training and Talk flows using a disposable profile.
 
-Only request metadata and status messages go to Telegram. No recordings, transcripts, model data or profile keys are sent to the bot. The SQLite database under ~/.config/ryadom-local keeps notification identifiers and outstanding completion messages. When the Mac is offline, requests stay in the backend queue. Ask for /pending after reconnecting if needed.
+The four named Modal secrets are ryadom-dispatcher (RYADOM_DISPATCHER), ryadom-worker (RYADOM_WORKER), ryadom-trainer (RYADOM_TRAINER) and ryadom-decryption (RYADOM_DECRYPTION). The first three are random 32-byte hex strings. Their SHA-256 verifiers in netlify/lib/site.mjs correspond to dispatcher, cloudWorker and trainer. The decryption secret is the base64 PKCS8 DER key matching the existing public key. Preserve its backup. Replacing it without migrating archived ciphertext makes earlier recordings unusable. Never print keys or put them in the web root, repository or logs.
+
+Training runs one job at a time. Recognition can use three containers. Both scale to zero. Monitor usage and logs in the Modal dashboard. For local checks run node --test and python -B -m unittest discover -s worker with the worker dependencies installed.

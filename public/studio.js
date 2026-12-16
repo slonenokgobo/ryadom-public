@@ -1,5 +1,6 @@
-import {trainingEnabled,prepareInput,sealInput} from './secure-input.js'
-import {copy} from './studio-locales.js'
+import {prepareInput,sealInput} from './secure-input.js'
+import {minimum} from './training.js'
+import {steps,privacyLabels,welcome,adaptive,copy,guide,practiceActions,coaching} from './studio-locales.js'
 import {packs} from './packs.js'
 const $=id=>document.getElementById(id)
 const say=(id,s)=>$(id).textContent=s
@@ -20,53 +21,76 @@ async function queue(action,key,data){
 }
 export async function clearUploads(profile){
  const id=profile.localId
- for(const lang of Object.keys(packs))localStorage.removeItem(id+':'+lang +':enabled-v2')
+ for(const lang of Object.keys(packs)){
+  for(const key of ['enabled-v2','modal-v1'])localStorage.removeItem(id+':'+lang+':'+key)
+ }
  if(!localStorage.getItem(id))return
  await queue('delete',IDBKeyRange.bound(id,id+'~'))
  localStorage.removeItem(id)
 }
-export function studio(profile,lang){
+export function studio(profile,lang,onAccess){
  const tr=(en,ru)=>lang==='ru'?ru:en
  const root=$('studio')
  let active=true,ready,flushing,poll,stored,requesting=false,revision=0
- const supported=trainingEnabled&&Object.hasOwn(packs,lang)
+ const supported=Object.hasOwn(packs,lang)
  const c=copy[lang]?.split('|')
  root.hidden=!supported
- $('openProfile').hidden=!!profile
+ $('profileActions').hidden=!!profile
  $('studioControls').hidden=!profile
- $('testVoice').hidden=true
+ $('meter').max=minimum
+ $('meter').value=0
  $('retry').hidden=$('requestTrain').hidden=true
  for(const id of ['sync','saving','progress'])say(id,'')
- const note=c?.[0]||tr('Audio stays in browser memory. Each recording sends encrypted speech features to Netlify. The training Mac can process them and confirmed text. Delete the profile to erase them. Save example confirms a caption.',
- 'Аудио остаётся в памяти браузера. В Netlify отправляются зашифрованные признаки речи. Компьютер обучения обрабатывает их и подтверждённый текст. Для удаления данных удалите профиль. Подтвердите текст кнопкой «Запомнить пример».')
- say('studioTitle',tr('Personal Whisper','Личная модель Whisper'))
- say('studioInfo',profile||c?note:tr('Sign in to save recordings and request a personal model.','Войдите в профиль, чтобы сохранять записи и запросить обучение.'))
- say('openProfile',c?packs[lang][2]:tr('My profile','Мой профиль'))
- $('openProfile').onclick=()=>$('profile').click()
- say('testVoice',c?.[3]||tr('Test','Тест'))
- say('uploadText',c?.[1]||tr('Automatically send encrypted speech features from this device','Отправлять зашифрованные признаки речи с этого устройства'))
+ const note=c?.[0]||tr('Recordings of saved phrases are encrypted with your key before upload. Only you can listen to them. Netlify stores encrypted voice data and confirmed text. Modal decrypts them, including earlier examples, for training and speech recognition. Delete your profile to erase them.',
+ 'Записи сохранённых фраз шифруются вашим ключом перед отправкой. Слушать их можете только вы. Netlify хранит зашифрованные данные голоса и подтверждённый текст. Для обучения и распознавания речи Modal расшифровывает эти данные, включая прошлые примеры. Для удаления данных удалите профиль.')
+ say('privacy',note)
+ say('permissionNote',steps[lang]?tr('Each time you stop recording, encrypted voice data is sent automatically. Only phrases you confirm are used for learning. You can pause uploads in your profile.','После каждой записи зашифрованные данные голоса отправляются автоматически. Для обучения я использую только те фразы, которые вы подтвердите. Отправку можно приостановить в профиле.')+' '+note:note)
+ say('dataTitle',privacyLabels[lang])
+ say('permissionTitle',privacyLabels[lang])
+ const [headline,intro]=welcome[lang]
+ $('landscape').hidden=!!profile
+ $('profile').hidden=!profile
+ const artwork=document.querySelector('#landscape svg,#hero svg')
+ $(profile?'hero':'landscape').append(artwork)
+ say('studioTitle',headline)
+ say('welcome',intro)
+ $('help').open=!profile
+ $('steps').replaceChildren(...(steps[lang]||[packs[lang][51],guide[lang][0],packs[lang][49]]).map(line=>{
+  const li=document.createElement('li')
+  li.textContent=line
+  return li
+ }))
+ say('criteria',steps[lang]?tr('A check passes when at least 80% of phrases match exactly and the check finds no changes in negation, such as “can” becoming “can’t”.','Проверка пройдена, если не менее 80% фраз распознаны дословно и нет ошибок в отрицаниях, например «хочу» вместо «не хочу».'):'')
  say('retry',tr('Retry upload','Повторить отправку'))
- say('requestTrain',c?.[2]||tr('Request Train','Запросить обучение'))
- say('check',c?.[4]||tr('Refresh','Обновить'))
+ const [requestLabel,exact,words,left,confirmation,stalled]=adaptive[lang]||adaptive.en
+ say('studioInfo','')
+ say('report','')
  const states={
-  idle:tr('Save a verified example to start.','Сохраните пример с верной подписью.'),
   pending:c?.[5]||tr('Waiting for owner approval','Ожидает одобрения владельца'),
   training:c?.[6]||tr('Training in progress','Идёт обучение'),
-  ready:c?.[7]||tr('Model ready · Choose Test above','Модель готова · Выберите «Тест» вверху'),
   failed:tr('Training failed. Request another run.','Ошибка обучения. Отправьте новый запрос.'),
   rejected:tr('Request declined','Запрос отклонён')
  }
  const id=profile?.localId
  const prefix=id+':'+lang+':'
- const key=prefix+'enabled-v2'
- $('upload').checked=!!profile&&supported&&localStorage.getItem(key)==='yes'
- const enabled=()=>!!profile&&supported&&$('upload').checked&&active
+ const key=prefix+'modal-v1'
+ let saving=!!profile&&supported&&localStorage.getItem(key)==='yes'
+ const enabled=()=>saving&&active
+ const canTalk=()=>active&&!!ready
+ const canRequest=()=>active&&!!profile&&stored?.remaining===0&&!['pending','training'].includes(stored.state)&&!requesting
  function indicator(){
-  say('uploadMode',enabled()?(c?c[1]+' ✓':tr('● Auto-upload on','● Автозагрузка включена')):'')
+  say('upload',practiceActions[lang][1])
+  $('upload').hidden=!enabled()
+  $('workspace').hidden=!profile
+  $('requestTrain').hidden=!canRequest()
+  const waiting=['pending','training','failed','rejected'].includes(stored?.state)
+  say('studioInfo',waiting?states[stored.state]:stored?.confirm?confirmation:ready?coaching[lang][0]:'')
+  say('requestTrain',ready&&!stored?.confirm?coaching[lang][1]:requestLabel)
+  onAccess(canTalk())
  }
  indicator()
  const api=(op,extra,body)=>profile.voice(op,lang,extra,body)
- const unavailable=tr('Server unavailable. Refresh to retry.','Сервер недоступен. Нажмите «Обновить».')
+ const unavailable=tr('Could not load progress. Trying again shortly.','Пока не удалось загрузить прогресс. Скоро попробуем снова.')
  async function refresh(){
   if(!active||!profile||!supported)return
   try{
@@ -74,13 +98,31 @@ export function studio(profile,lang){
    const r=await api('status')
    if(!active||turn!==revision)return
    stored=r
-   ready=r.ready
-   $('testVoice').hidden=!ready||!enabled()
-   $('requestTrain').hidden=!enabled()||!r.count||['pending','training'].includes(r.state)||requesting
-   const info=c?c[8]+': '+r.saved+' · '+c[9]+': '+r.count:tr(r.saved+' saved · '+r.count+' confirmed', 'Сохранено: '+r.saved+' · Подтверждено: '+r.count)
-   if(c)states.idle=packs[lang][16]
-   const reference=r.state==='pending'?' · '+r.reference:''
-   say('progress',info+reference+'\n'+(!c&&r.state==='idle'&&r.count?tr('Ready to request training','Можно запросить обучение'):states[r.state]))
+   ready=r.count>=minimum&&r.ready
+   indicator()
+   const {report,goal,remaining}=r
+   $('meter').max=goal||minimum
+   $('meter').value=goal?goal-remaining:0
+   const count=(c?.[9]||tr('Saved','Сохранено'))+' · '+r.count
+   const pending=['pending','training'].includes(r.state)
+   $('meter').hidden=pending||!goal
+   const remainingLabel=steps[lang]?tr('Until next check','До проверки'):left
+   const totals=[count]
+   if(remaining&&!pending)totals.push(remainingLabel+' · '+remaining)
+   $('progress').replaceChildren(...totals.map(value=>{
+    const span=document.createElement('span')
+    span.textContent=value
+    return span
+   }))
+   const lines=r.state==='pending'?[r.reference]:[]
+   if(report){
+    const percent=Math.floor(100*report.score/report.size)
+    lines.push(exact+' · '+report.score+' / '+report.size+' ('+percent+'%)')
+    if(report.wordScore!=null)lines.push(words+' · '+report.wordScore+'%')
+    if(report.warnings)lines.push(tr('Negation changed','Изменено отрицание')+' · '+report.warnings)
+    if(report.stalled)lines.push(stalled)
+   }
+   say('report',lines.filter(Boolean).join('\n'))
    clearTimeout(poll)
    if(['pending','training'].includes(r.state))poll=setTimeout(refresh,30000)
   }catch{if(active){say('progress',unavailable);clearTimeout(poll);poll=setTimeout(refresh,60000)}}
@@ -106,12 +148,12 @@ export function studio(profile,lang){
    await flushing
    if(!active)return
    $('retry').hidden=true
-   if($('saving').textContent)say('saving',tr('Saved to server','Сохранено на сервере'))
+   say('saving','')
    say('sync','')
   }catch(e){
    if(active){
     $('retry').hidden=false
-    say('saving',tr('Upload pending · Retry below','Не отправлено · Повторите ниже'))
+    say('saving',tr('Upload pending · Retry above','Не отправлено · Повторите выше'))
     say('sync',tr('Encrypted on this device until uploaded.','До отправки хранится на устройстве в зашифрованном виде.'))
    }
    throw e
@@ -125,40 +167,51 @@ export function studio(profile,lang){
  function retry(){
   if(enabled())flush().then(refresh).catch(()=>{})
  }
- $('upload').onchange=()=>{
-  if(enabled()&&!confirm(note))$('upload').checked=false
-  localStorage.setItem(key,enabled()?'yes':'no')
+ async function authorize(action){
+  if(enabled())return true
+  const dialog=$('permission')
+  if(!active||!profile||dialog.open)return false
+  say('allow',steps[lang]?tr('Allow and ','Разрешить и ')+action.toLowerCase():action)
+  dialog.returnValue=''
+  dialog.showModal()
+  await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}))
+  if(!active||dialog.returnValue!=='yes')return false
+  localStorage.setItem(key,'yes')
+  saving=true
   indicator()
-  if(!enabled()){
-   $('testVoice').hidden=$('requestTrain').hidden=true
-   if($('testVoice').getAttribute('aria-pressed')==='true')$('talk').click()
-   say('saving','')
-  }else retry()
-  refresh()
+  retry()
+  return true
+ }
+ $('upload').onclick=()=>{
+  saving=false
+  localStorage.setItem(key,'no')
+  indicator()
+  say('saving','')
  }
  $('retry').onclick=retry
- $('check').onclick=refresh
  $('requestTrain').onclick=async()=>{
-  if(requesting||!enabled()||!stored?.count)return
+  if(!canRequest()||!await authorize($('requestTrain').textContent)||!canRequest())return
   requesting=true
   $('requestTrain').hidden=true
   try{
    await flush()
-   if(enabled())await api('request')
-  }catch{if(active)say('sync',unavailable)}
+   if(enabled())await api('request',{consent:'modal-v1'})
+  }catch{if(active)say('sync',packs[lang][80])}
   finally{requesting=false;await refresh()}
  }
- window.addEventListener('online',retry)
+ function resume(){if(!document.hidden)enabled()?retry():refresh()}
+ window.addEventListener('online',resume)
+ document.addEventListener('visibilitychange',resume)
  refresh()
  if(enabled())queue('getAllKeys',IDBKeyRange.bound(prefix,prefix+'~')).then(keys=>{if(keys.length)retry()}).catch(()=>{})
  return {
-  close(){active=false;clearTimeout(poll);window.removeEventListener('online',retry)},
-  enabled, tr,
+  close(){active=false;clearTimeout(poll);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume)},
+  authorize, canTalk, tr,
   record(samples){
    if(!enabled())return
    const clip=crypto.randomUUID()
    const copy=samples.slice()
-   say('saving',tr('Securing speech features…','Шифруем признаки речи…'))
+   say('saving','')
    const saved=prepareInput(profile.profileId,lang,clip,copy).then(async({encrypted,decode})=>{
     await enqueue('clip',clip,encrypted)
     return decode
@@ -179,8 +232,8 @@ export function studio(profile,lang){
      const decode=await saved
      await flush()
      if(!enabled()||!ready)throw Error()
-     await api('test',{clip,job:ready})
-     for(let i=0;i<30&&active;i++){
+     await api('test',{clip,job:ready,consent:'modal-v1'})
+     for(let i=0;i<90&&active;i++){
       await new Promise(resolve=>setTimeout(resolve,2000))
       const r=await api('result',{clip})
       if(!r.pending)return decode(r.text)

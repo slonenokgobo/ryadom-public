@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ryadom · Training requests</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="/ryadom.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css">
+<body><header><strong>Ryadom</strong><a href="/">Practice</a></header>
+<main>
+<h1>Training requests</h1>
+<p>Approving a request starts training on Modal and may incur charges. Only approve profiles you recognize.</p>
+<form id="access">
+<label for="owner">Private reviewer key</label>
+<input id="owner" type="password" required autocomplete="off" spellcheck="false">
+<button class="main">View requests</button>
+</form>
+<div class="row" id="actions" hidden><button id="refresh">Refresh</button><button id="exit">Sign out</button></div>
+<p role="status" id="notice"></p>
+<div id="requests"></div>
+</main><script type="module" src="/review.js"></script>
+</body></html>

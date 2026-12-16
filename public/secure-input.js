@@ -1,7 +1,6 @@
 import {trainingKey} from './training-key.js'
 const encoder=new TextEncoder()
-export const trainingEnabled=Boolean(trainingKey)
-const recipient=trainingEnabled&&crypto.subtle.importKey('spki',Uint8Array.from(atob(trainingKey),c=>c.charCodeAt(0)),
+const recipient=crypto.subtle.importKey('spki',Uint8Array.from(atob(trainingKey),c=>c.charCodeAt(0)),
  {name:'RSA-OAEP',hash:'SHA-256'},false,['wrapKey'])
 const aad=(profile,lang,clip,kind)=>encoder.encode(['ryadom-v2',profile,lang,clip,kind].join(':'))
 

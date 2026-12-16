@@ -24,7 +24,7 @@ export default async function handle(request){
   }
   if(request.method!=='PUT')return reply(405)
   const data=await request.arrayBuffer()
-  if(data.byteLength<29||data.byteLength>1500000)return reply(413)
+  if(data.byteLength<29||data.byteLength>4000000)return reply(413)
   const match=request.headers.get('x-revision')
   if(!match||match.length>120)return reply(400)
   const current=await store.getMetadata(id)

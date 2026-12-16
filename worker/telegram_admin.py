@@ -17,10 +17,10 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 import ryadom
 
-SERVICE = 'Ryadom local Telegram'
+SERVICE = 'Ryadom Telegram'
 ACCOUNT = 'training-admin'
-ROOT = ryadom.KEYS
-SITE = ryadom.SITE
+ROOT = ryadom.HOME / '.config/ryadom'
+SITE = 'https://ryadom-voice-pilot.netlify.app'
 TOKEN = re.compile(r'[1-9][0-9]{4,19}:[A-Za-z0-9_-]{25,100}')
 logging.getLogger('urllib3').disabled = True
 logging.getLogger('urllib3.connectionpool').disabled = True
@@ -113,8 +113,9 @@ def ticket(item):
 
 
 def describe(item):
+    kind = 'fine-tuning' if item.get('update') else 'confirmed'
     return (f"Рядом · {item['profile'][:12]} · {item['lang'].upper()}\n"
-            f"{item['count']} confirmed clips · Whisper Tiny · 5 epochs\n"
+            f"{item['count']} {kind} clips · Whisper Tiny · 5 epochs\n"
             "Local Mac · no paid GPU")
 
 
@@ -200,9 +201,11 @@ def run(config):
     def train(item, manifest):
         nonlocal listener
         try:
-            ryadom.train(item,manifest)
-            text = 'Training complete. Open Test at '+SITE+'/?lang='+item['lang']
-            if listener is None:
+            ready = ryadom.train(item,manifest)
+            text = 'Training complete. Open Talk at '+SITE+'/?lang='+item['lang']
+            if not ready:
+                text = 'More examples needed. Record more phrases and request training again.'
+            elif listener is None:
                 listener = threading.Thread(target=ryadom.serve,daemon=True)
                 listener.start()
         except Exception as exc:
