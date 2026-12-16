@@ -120,3 +120,21 @@ summary{padding:14px 0;color:var(--ink);font-size:18px}
 #trend span:first-child{font-weight:600}
 #takes{list-style:none;padding:0;margin:0}
 #takes button{text-align:left}
+#scoreboard{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 0 12px;font-size:15px}
+#scoreboard span{background:var(--lav);color:var(--violet);border-radius:999px;padding:4px 12px;font-weight:600}
+.reviewing #scoreboard{display:none}
+#scores{display:grid;gap:8px;margin:0 0 14px;font-size:16px}
+.score{background:white;border:1px solid var(--line);border-radius:18px;padding:10px 14px}
+.score header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:nowrap}
+.score h3{margin:0;font-size:16px}
+.score h3 small{display:inline;font-size:13px;margin-left:4px}
+.score b{font-size:28px;line-height:1;color:var(--violet);font-variant-numeric:tabular-nums}
+.score b.low{color:#9a5b16}
+.score .meter{height:6px;border-radius:6px;background:#e2dff4;margin:6px 0;overflow:hidden}
+.score .meter i{display:block;height:100%;background:var(--violet);border-radius:6px;transition:width .4s}
+.heard{margin:4px 0 0;unicode-bidi:plaintext;line-height:1.6}
+.heard .sub,.heard .extra{background:#ffe3c2;border-radius:5px;padding:0 3px}
+.heard .miss{color:#9a92b8;text-decoration:line-through}
+.score p.wait{margin:4px 0 0;color:#5a5770}
+#cheer{margin:0;text-align:center;font-weight:600;color:var(--violet)}
+#cheer:empty{display:none}

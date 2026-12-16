@@ -7,6 +7,8 @@ let session,priorProfile,priorLang,recording
 import {connect,newCode} from './cloud.js'
 import {features,microphone} from './sound.js'
 import {measure,trim,wav,difference,change} from './history.js'
+import {score,standing,compare} from './score.js'
+import {hear} from './listen.js'
 const $=id=>document.getElementById(id)
 const text=(id,value)=>$(id).textContent=value
 const status=v=>text('status',v)
@@ -36,9 +38,39 @@ const L={
  steady:{en:'No large change from the first recording.',ru:'Заметных изменений по сравнению с первой записью нет.'},
  caveat:{en:'The microphone, the room and the distance also change these numbers. Record the same way each time and look at the trend across several recordings, not at one.',ru:'Микрофон, помещение и расстояние тоже влияют на эти числа. Записывайте одинаково и смотрите на изменения за несколько записей, а не по одной.'},
  seconds:{en:'s',ru:'с'},
+ general:{en:'General Whisper',ru:'Обычный Whisper'},
+ generalNote:{en:'on this device, not trained on your voice',ru:'на этом устройстве, не обучен на вашем голосе'},
+ own:{en:'Your model',ru:'Ваша модель'},
+ ownNote:{en:'trained on your recordings',ru:'обучена на ваших записях'},
+ olderNote:{en:'previous version, a new one is training',ru:'прошлая версия, новая обучается'},
+ heard:{en:'Heard:',ru:'Услышал:'},
+ nothing:{en:'nothing recognised',ru:'ничего не распознано'},
+ starting:{en:'Listening… The first time takes longer while Whisper loads.',ru:'Слушает… В первый раз дольше: Whisper загружается.'},
+ listening:{en:'Listening…',ru:'Слушает…'},
+ remote:{en:'Listening… This can take up to a minute.',ru:'Слушает… Это может занять до минуты.'},
+ failed:{en:'Could not recognise this recording.',ru:'Не удалось распознать запись.'},
+ notYet:{en:'Not trained yet. Save {n} more phrases, then request training to see this score.',ru:'Пока не обучена. Сохраните ещё {n} фраз и запросите обучение, чтобы видеть эту оценку.'},
+ askTraining:{en:'Not trained yet. Request training to see this score.',ru:'Пока не обучена. Запросите обучение, чтобы видеть эту оценку.'},
+ firstTraining:{en:'Your first model is being trained. Its score appears here when it is ready.',ru:'Ваша первая модель обучается. Её оценка появится здесь, когда она будет готова.'},
+ newBest:{en:'New best for this phrase: {n}!',ru:'Новый рекорд для этой фразы: {n}!'},
+ best:{en:'Best for this phrase: {n}.',ru:'Лучший результат для этой фразы: {n}.'},
+ firstScore:{en:'First score for this phrase. Record it again another day to see your progress.',ru:'Первая оценка для этой фразы. Запишите её снова в другой день, чтобы увидеть прогресс.'},
+ sinceFirst:{en:'{n} since the first recording.',ru:'{n} с первой записи.'},
+ gain:{en:'Your model understands you {n} points better than general Whisper.',ru:'Ваша модель понимает вас на {n} п. лучше обычного Whisper.'},
+ perfect:{en:'Every word understood!',ru:'Поняты все слова!'},
+ streak:{en:'🔥 {n} days in a row',ru:'🔥 {n} дн. подряд'},
+ today:{en:'Today: {n}',ru:'Сегодня: {n}'},
+ clarity:{en:'Clarity {n}',ru:'Понятность {n}'},
+ improved:{en:'{n} since you started',ru:'{n} с начала'},
+ clarityHelp:{en:'Clarity: share of words general Whisper understood, average of your last 10 saved recordings.',ru:'Понятность: доля слов, которые понял обычный Whisper, в среднем за последние 10 сохранённых записей.'},
+ scoreTrend:{en:'Clarity (general Whisper)',ru:'Понятность (обычный Whisper)'},
+ ownTrend:{en:'Your model',ru:'Ваша модель'},
+ scoring:{en:'Scoring the recording…',ru:'Оцениваю запись…'},
  points:{en:'pts',ru:'п.'}
 }
 const find=s=>rows.find(r=>norm(r.text)===norm(s))
+const fill=(o,n)=>tx(o).replace('{n}',n)
+const plus=n=>(n>0?'+':n<0?'−':'±')+Math.abs(n)
 function button(label,fn){
  const b=document.createElement('button')
  b.textContent=label;b.onclick=fn
@@ -86,13 +118,121 @@ function refresh(){
  text('caption',rows.length?t(44):t(18))
  const shortcuts=rows.length?rows.slice(0,6).map(r=>r.text):[t(45),t(46),t(47),t(48)]
  $('quick').replaceChildren(...shortcuts.map(t=>button(t,()=>choose(t))))
+ scoreboard()
+}
+// Practice progress: streak, recordings today, average clarity and the change since the start.
+function scoreboard(){
+ const s=standing(rows),parts=[]
+ if(s.streak>1)parts.push(fill(L.streak,s.streak))
+ if(s.today)parts.push(fill(L.today,s.today))
+ if(s.clarity!=null)parts.push(fill(L.clarity,s.clarity))
+ if(s.improvement)parts.push(fill(L.improved,plus(s.improvement)))
+ $('scoreboard').replaceChildren(...parts.map(p=>{const span=document.createElement('span');span.textContent=p;return span}))
+ $('scoreboard').title=s.clarity!=null?tx(L.clarityHelp):''
+ $('scoreboard').hidden=!cloud||!practice||!parts.length
+}
+// What each model heard for the latest recording, scored against the phrase in the text box.
+let attempt=0,heardBy=null,stockDone=null
+function judge(samples){
+ const mine=++attempt,model=session.model,first=!stockDone
+ heardBy={stock:{pending:true,first}}
+ if(model.ready)heardBy.own={pending:true,older:model.state==='training'}
+ else if(cloud)heardBy.own={absent:true,state:model.state,remaining:model.remaining}
+ const settle=(key,r)=>{if(mine===attempt){heardBy[key]={...heardBy[key],pending:false,...r};showScores()}}
+ stockDone=hear(samples,lang).then(text=>settle('stock',{text}),()=>settle('stock',{failed:true}))
+ if(model.ready)recording.test().then(text=>settle('own',text?{text}:{failed:true}),()=>settle('own',{failed:true}))
+ showScores()
+}
+function heardLine(ops){
+ const p=document.createElement('p')
+ p.className='heard'
+ p.dir='auto'
+ p.append(tx(L.heard)+' ')
+ if(!ops.some(o=>o.heard)){const i=document.createElement('i');i.textContent=tx(L.nothing);p.append(i)}
+ for(const o of ops){
+  if(o.type==='miss'&&!ops.some(o=>o.heard))continue
+  const span=document.createElement('span')
+  span.className=o.type
+  span.textContent=o.type==='miss'?o.word:o.heard
+  if(o.type==='sub')span.title=o.word
+  p.append(span,' ')
+ }
+ return p
+}
+function card(name,note,result){
+ const box=document.createElement('article')
+ box.className='score'
+ const head=document.createElement('header'),h=document.createElement('h3'),small=document.createElement('small')
+ h.textContent=name;small.textContent=note;h.append(small);head.append(h);box.append(head)
+ if(result.value!=null){
+  const b=document.createElement('b')
+  b.textContent=result.value
+  if(result.value<50)b.className='low'
+  head.append(b)
+  const meter=document.createElement('div'),bar=document.createElement('i')
+  meter.className='meter';meter.setAttribute('aria-hidden','true');bar.style.width=result.value+'%'
+  meter.append(bar);box.append(meter,heardLine(result.ops))
+ }else{
+  const p=document.createElement('p')
+  p.className='wait'
+  p.textContent=result.message
+  box.append(p)
+ }
+ return box
+}
+// Scores for the phrase as written now, so a corrected transcript is scored too.
+function scored(){
+ const phrase=$('draft').value.trim()||target,out={}
+ for(const key of ['stock','own']){
+  const r=heardBy?.[key]
+  if(r&&!r.pending&&!r.failed&&r.text!=null){
+   const s=score(phrase,r.text,lang)
+   out[key]={value:s.score,ops:s.ops,text:r.text}
+  }
+ }
+ return out
+}
+function showScores(){
+ if(!heardBy||!practice)return $('scores').hidden=true
+ const values=scored(),cards=[]
+ const wait=(r,remote)=>r.failed?tx(L.failed):remote?tx(L.remote):r.first?tx(L.starting):tx(L.listening)
+ cards.push(card(tx(L.general),tx(L.generalNote),values.stock||{message:wait(heardBy.stock)}))
+ const own=heardBy.own
+ if(own){
+  const note=own.older?tx(L.olderNote):tx(L.ownNote)
+  const message=!own.absent?wait(own,true):['pending','training'].includes(own.state)?tx(L.firstTraining):
+   own.remaining?fill(L.notYet,own.remaining):tx(L.askTraining)
+  cards.push(card(tx(L.own),note,values.own||{message}))
+ }
+ const cheer=document.createElement('p')
+ cheer.id='cheer'
+ cheer.textContent=encouragement(values)
+ $('scores').replaceChildren(...cards,cheer)
+ $('scores').hidden=false
+}
+function encouragement({stock,own}){
+ if(!stock)return ''
+ const lines=[]
+ const past=find($('draft').value.trim()||target)?.history
+ const c=compare(past,stock.value)
+ if(stock.value===100)lines.push(tx(L.perfect))
+ if(c.first)lines.push(tx(L.firstScore))
+ else{
+  lines.push(c.record?fill(L.newBest,stock.value):fill(L.best,c.best))
+  if(c.since)lines.push(fill(L.sinceFirst,plus(c.since)))
+ }
+ if(own&&own.value>stock.value)lines.push(fill(L.gain,own.value-stock.value))
+ return lines.join(' ')
 }
 let sequence=0
 function interrupt(){sequence++}
-$('draft').oninput=interrupt
+$('draft').oninput=()=>{interrupt();if(heardBy)showScores()}
 function reset(){
  interrupt()
  $('activity').classList.remove('reviewing')
+ attempt++
+ heardBy=null
+ $('scores').hidden=true
  text('record',t(10))
  recording=null
  signature=null
@@ -125,6 +265,7 @@ function mode(isPractice,s=target){
  $('past').hidden=!practice||!find(s)?.history?.length
  text('tag',practice?t(50):t(5))
  text('title',practice?s:t(6))
+ scoreboard()
  if(practice)$('draft').value=s
  status(practice?({ru:'Можно остановиться после любой фразы и продолжить в другой день.',en:'You can stop after any phrase and come back another day.'}[lang]||t(51)):t(9))
 }
@@ -173,6 +314,7 @@ async function stop(){
    $('activity').classList.add('reviewing')
    text('record',({ru:'Записать заново',en:'Record again'}[lang]||t(10)))
    status(({ru:'Вы сказали именно это? Если нужно, исправьте текст и сохраните фразу.',en:'Is this what you said? Edit the words if needed, then save.'}[lang]||t(55)))
+   if(recording)judge(samples)
   }else{
    const turn=++sequence
    status(t(56))
@@ -231,11 +373,20 @@ $('learn').onclick=async()=>{
   await recording.label(label)
   // Every saved recording is kept. The first one stays the reference for later comparisons.
   if(cloud&&saved){
+   // Wait briefly for general Whisper so the saved recording keeps its clarity score.
+   if(heardBy?.stock?.pending){
+    status(tx(L.scoring))
+    await Promise.race([stockDone,new Promise(r=>setTimeout(r,20000))])
+   }
+   const {stock,own}=scored()
    const id=crypto.randomUUID()
    await cloud.recordings.keep(lang,id,wav(saved.audio))
    item.baseline??=signature
    const {speech,pause,level}=saved
-   item.history=[{id,date:item.date,speech,pause,level,diff:difference(item.baseline,signature)},...item.history]
+   const take={id,date:item.date,speech,pause,level,diff:difference(item.baseline,signature)}
+   if(stock)Object.assign(take,{stock:stock.value,stockText:stock.text.slice(0,240)})
+   if(own)Object.assign(take,{own:own.value,ownText:own.text.slice(0,240)})
+   item.history=[take,...item.history]
   }
   await update([item,...rows.filter(r=>r!==old)])
   signature=null
@@ -300,7 +451,12 @@ function summary(list){
  if(d.speech<=-15)notes.push(tx(L.faster))
  if(d.pause>=10)notes.push(tx(L.morePauses))
  if(d.level<=-6)notes.push(tx(L.quieter))
- return [tx(L.since)+' ('+when(first.date)+'):',
+ const trend=[]
+ for(const [key,label] of [['stock',L.scoreTrend],['own',L.ownTrend]]){
+  const values=list.filter(h=>Number.isFinite(h[key]))
+  if(values.length>1)trend.push(tx(label)+': '+values.at(-1)[key]+' → '+values[0][key]+' ('+plus(values[0][key]-values.at(-1)[key])+')')
+ }
+ return [...trend,tx(L.since)+' ('+when(first.date)+'):',
   tx(L.speech)+' '+signed(d.speech,'%'),tx(L.pauses)+' '+signed(d.pause,tx(L.points)),
   tx(L.level)+' '+signed(d.level,'dB'),tx(L.diff)+' '+d.diff,
   ...(notes.length?notes:[tx(L.steady)])]
@@ -331,7 +487,9 @@ function showHistory(row){
   const li=document.createElement('li')
   const b=button(tx(L.play)+' · '+when(h.date),()=>play(h.id))
   const meta=document.createElement('small')
-  meta.textContent=[i===list.length-1?tx(L.first):'',h.speech+' '+tx(L.seconds),tx(L.pauses)+' '+h.pause+'%',
+  meta.textContent=[i===list.length-1?tx(L.first):'',
+   Number.isFinite(h.stock)?tx(L.general)+' '+h.stock:'',Number.isFinite(h.own)?tx(L.own)+' '+h.own:'',
+   h.stockText!=null?tx(L.heard)+' «'+h.stockText+'»':'',h.speech+' '+tx(L.seconds),tx(L.pauses)+' '+h.pause+'%',
    h.level+' dB',tx(L.diff).split(' (')[0]+' '+h.diff].filter(Boolean).join(' · ')
   b.append(meta)
   li.append(b)

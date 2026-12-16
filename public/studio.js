@@ -207,6 +207,8 @@ export function studio(profile,lang,onAccess){
  return {
   close(){active=false;clearTimeout(poll);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume)},
   authorize, canTalk, tr,
+  // The personal model, for practice scores. A validated model keeps working while the next round trains.
+  get model(){return {ready:!!ready&&enabled(),state:stored?.state,remaining:stored?.remaining}},
   record(samples){
    if(!enabled())return
    const clip=crypto.randomUUID()
