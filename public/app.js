@@ -262,6 +262,7 @@ function mode(isPractice,s=target){
  $('talk').setAttribute('aria-pressed',String(!practice))
  $('training').hidden=$('pick').hidden=!practice
  text('past',tx(L.past))
+ text('pick',t(39))
  $('past').hidden=!practice||!find(s)?.history?.length
  text('tag',practice?t(50):t(5))
  text('title',practice?s:t(6))

@@ -201,7 +201,7 @@ test('fine-tuning uses only new examples, preserves the last good model and carr
  await api(owner,'approve',third)
  assert.equal(await (await api(worker,'base',third)).text(),'second')
 })
-test('Modal jobs require renewed consent, owner decision, single-use dispatch and distinct credentials',async()=>{
+test('Modal jobs require renewed consent, start on request, use single-use dispatch and distinct credentials',async()=>{
  const jobs=[]
  const {store,profile,owner,worker,trainer,dispatcher,api,id}=fixture(async ticket=>{
   await api(profile,'claim',{},ticket,403)
@@ -212,12 +212,14 @@ test('Modal jobs require renewed consent, owner decision, single-use dispatch an
  for(let i=0;i<100;i++)await store.set(id+'/ru/label/'+randomUUID(),'label')
  const consent='modal-v1'
  await api(profile,'request',{},null,409)
- await api(profile,'request',{consent})
- const [job]=await (await api(owner,'queue')).json()
- await api(owner,'approve',job,null,409)
- await api(trainer,'approve',{...job,review:consent},null,403)
- assert.equal(jobs.length,0)
- await api(owner,'approve',{...job,review:consent})
+ assert.equal((await (await api(profile,'request',{consent})).json()).state,'training')
+ // Training starts without a manual review. A repeated tap starts nothing more.
+ assert.deepEqual(await (await api(owner,'queue')).json(),[])
+ assert.equal(jobs.length,1)
+ const job=jobs[0]
+ await api(profile,'request',{consent},null,409)
+ await api(owner,'approve',{...job,review:consent},null,409)
+ assert.equal((await (await api(profile,'status')).json()).state,'training')
  assert.equal(jobs.length,1)
  await api(worker,'manifest',jobs[0],null,403)
  assert.equal((await (await api(trainer,'manifest',jobs[0])).json()).evaluationSize,20)
@@ -228,8 +230,7 @@ test('Modal jobs require renewed consent, owner decision, single-use dispatch an
  await api(profile,'test',{...job,clip,consent},null,409)
  for(let i=0;i<5;i++)await store.set(id+'/ru/label/'+randomUUID(),'label')
  await api(profile,'request',{consent})
- const [second]=await (await api(owner,'queue')).json()
- await api(owner,'approve',{...second,review:consent})
+ const second=jobs[1]
  await api(trainer,'finish',{...second,matches:4},'weights')
  const task={...second,clip}
  await api(profile,'test',task,null,409)

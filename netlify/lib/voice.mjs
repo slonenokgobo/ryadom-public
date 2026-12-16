@@ -221,7 +221,17 @@ export async function voice(req,store,profiles,secrets,send){
    manifest=await read(slot)
    await put(p+'jobs/'+manifest.job+'/request',manifest)
   }
-  const ticket=(send?'cloud-review/':'review/')+p+manifest.job
+  // In production a request starts training at once. The recording minimums above bound the cost,
+  // and the decision is written once, so concurrent taps dispatch a single run.
+  if(send){
+   const dir=p+'jobs/'+manifest.job+'/'
+   if(!(await put(dir+'decision',{op:'approve',at:Date.now(),auto:true})).modified)return json({state:'training'})
+   await store.delete('cloud-review/'+p+manifest.job)
+   try{await dispatch(store,{profile:id,lang,job:manifest.job},send)}
+   catch{await put(dir+'failed',true);fail(503)}
+   return json({state:'training'})
+  }
+  const ticket='review/'+p+manifest.job
   await put(ticket,{profile:id,lang,job:manifest.job,count:manifest.clips.length,update:!!ready,check:manifest.evaluateOnly})
   if(await present(p+'jobs/'+manifest.job+'/decision'))await store.delete(ticket)
   return json({state:'pending'})

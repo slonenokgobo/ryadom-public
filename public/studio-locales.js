@@ -123,13 +123,13 @@ export const steps={
  en:[
   'Tap Start recording, read the phrase aloud, then tap Stop.',
   'Check the words and tap Save phrase. Your profile keeps each saved phrase, even if you come back another day.',
-  'After 5 saved phrases, tap Request check. If I need more examples, I’ll show you how many.',
-  'After two successful checks in a row, Talk opens. Say what you want, check the text, then tap Speak to have it read aloud.'
+  'After 5 saved phrases, tap Train my model. It learns your voice and is tested on phrases it has not heard, in up to an hour. If it needs more examples, the card shows how many.',
+  'After two successful tests in a row, Talk opens. Say what you want, check the text, then tap Speak to have it read aloud.'
  ],
  ru:[
   'Нажмите «Начать запись», прочитайте фразу вслух и нажмите «Стоп».',
   'Проверьте текст и нажмите «Сохранить фразу». Все сохранённые фразы останутся в профиле. Можно продолжить в другой день.',
-  'После первых 5 фраз нажмите «Запросить проверку». Если мне понадобится ещё несколько записей, я покажу, сколько осталось.',
+  'После первых 5 фраз нажмите «Обучить модель». Она учится понимать ваш голос и проверяется на фразах, которых не слышала, — до часа. Если понадобится больше записей, карточка покажет, сколько осталось.',
   'После двух успешных проверок подряд откроется «Разговор». Скажите, что хотите, проверьте текст и нажмите «Озвучить».'
  ]
 }

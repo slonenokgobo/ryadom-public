@@ -32,7 +32,6 @@ textarea{resize:vertical;border:none;line-height:1.35}
 h2{font-size:20px;margin:0}
 .bar{margin:14px 0 8px}
 .bar>button{padding:5px;font-size:16px}
-#pick{width:100%;margin-top:10px}
 details{margin-top:22px;font-size:16px;color:#55536e}
 dialog{background:#f7f6f1;color:inherit;border:0;border-radius:24px;width:min(94%,500px);max-height:88dvh;padding:0 18px 18px}
 dialog::backdrop{background:#19163391}
@@ -66,14 +65,25 @@ header strong{margin-inline-end:auto;font-size:21px}
 nav button,.row button{padding-inline:6px}
 #draft{unicode-bidi:plaintext}
 @media(max-width:410px){header strong{font-size:18px;gap:4px}header strong img{width:29px;height:29px}#profile{max-width:39%}}
-#studio{margin:18px 0;font-size:16px}
+#studio{margin:14px 0;font-size:16px}
 #progress{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;font-weight:600;color:var(--violet)}
 #report{white-space:pre-line}
-#studioInfo:not(:empty),#sync:not(:empty){margin:12px 0}
+#studioInfo:not(:empty){margin:8px 0 0}
+#sync:not(:empty){margin:8px 0 0}
 #studioInfo:empty,#criteria:empty,#saving:empty{display:none}
 #sync,#saving{font-size:15px;color:#40369b}
 #saving{text-align:center;margin-top:6px}
-#requestTrain{margin-top:12px}
+#requestTrain{margin-top:10px;width:100%;background:var(--lav)}
+.model{background:white;border:1px solid var(--line);border-radius:20px;padding:12px 14px}
+.model .bar{margin:0 0 6px}
+.model h2{font-size:17px}
+#modelState:not(:empty){font-size:14px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--lav);color:var(--violet);white-space:nowrap}
+#modelState.busy{background:#fff0d9;color:#8a5212}
+#modelState.good{background:#e1f3e6;color:#24683a}
+#modelState.bad{background:#fde4e8;color:#982b40}
+#studioInfo{color:#45425f}
+#lastTest{margin:8px 0 0;font-size:15px;color:#5a5770}
+#lastTest:empty{display:none}
 #usernameHint{font-size:14px;margin-top:6px}
 #handle,#profile{overflow-wrap:anywhere;unicode-bidi:isolate}
 #profile{max-width:45%}
@@ -81,17 +91,23 @@ nav button,.row button{padding-inline:6px}
 #meter{margin-top:6px;appearance:none;border:0;border-radius:8px;overflow:hidden;background:#e2dff4;height:8px}
 #meter::-webkit-progress-bar{background:#e2dff4}
 #meter::-webkit-progress-value{background:var(--violet);border-radius:8px}
+#meter:indeterminate{background:linear-gradient(90deg,#e2dff4 0 35%,var(--violet) 35% 65%,#e2dff4 65%) 0 0/300% 100%;animation:working 2.4s linear infinite}
+#meter:indeterminate::-webkit-progress-bar{background:transparent}
+#meter:indeterminate::-moz-progress-bar{background:transparent}
+@keyframes working{to{background-position:-150% 0}}
+@media(prefers-reduced-motion:reduce){#meter:indeterminate{animation:none;background:#cfc9f2}}
 #activity.reviewing{display:flex;flex-direction:column}
-.reviewing #hero,.reviewing #pick,.reviewing #message .row{display:none}
+.reviewing #hero,.reviewing #more,.reviewing #message .row{display:none}
+main:has(#activity.reviewing,#activity .live) #studio{display:none}
 .reviewing #record{order:1;background:none;color:var(--violet);font-size:18px}
 #activity.reviewing #record:before{content:none}
 .reviewing #saving{order:2}
 .reviewing #status{font-size:18px}
 #activity:has(.live) #training{visibility:hidden}
-#activity:has(.live) :is(#pause,#pick){display:none}
+#activity:has(.live) #more{display:none}
 #permission h2{margin-top:20px}
-#studio:has(#requestTrain:not([hidden])) + #workspace #activity:not(.reviewing) #record:not(.live){background:white;color:var(--violet)}
-#pause{margin-top:12px;width:100%;background:#eeecff}
+#more{margin-top:10px}
+#more button{font-size:16px;min-height:46px;background:none;border:1px solid var(--line)}
 #rest{padding:22px;text-align:center;background:#ffedd7;border-radius:20px}
 #restMessage{margin:0 auto 18px;max-width:36ch}
 #resume{width:100%}
