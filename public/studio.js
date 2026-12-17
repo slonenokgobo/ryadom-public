@@ -73,7 +73,9 @@ export function studio(profile,lang,onAccess){
  const id=profile?.localId
  const prefix=id+':'+lang+':'
  const key=prefix+'modal-v1'
- let saving=!!profile&&supported&&localStorage.getItem(key)==='yes'
+ // Creating a profile already takes consent to store encrypted examples in the cloud, so uploads,
+ // and the learning they start, run without a second question. Only an explicit pause stops them.
+ let saving=!!profile&&supported&&localStorage.getItem(key)!=='no'
  const enabled=()=>saving&&active
  const canTalk=()=>active&&!!ready
  // A request in a pending state is resubmitted: the server now starts training at once.
