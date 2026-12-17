@@ -64,7 +64,7 @@ export function compare(history,value,key='stock'){
 }
 
 // Talk: rank saved phrases by how close they are to what a model heard. Character edits over the
-// phrase length, ignoring case, spaces, punctuation and ё/е. On mama's 60 recordings the fine-tuned
+// phrase length, ignoring case, spaces, punctuation and ё/е. On one speaker's 60 test recordings the fine-tuned
 // model's closest phrase was right 20 times in 60 and within the top three 25 times.
 const letters=s=>s.normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[\s\p{P}\p{S}]/gu,'')
 function edits(a,b){

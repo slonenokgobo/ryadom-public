@@ -164,7 +164,7 @@ function heardLine(ops){
  return p
 }
 // Phrases Talk can offer: her own saved phrases. Fewer candidates means fewer lookalikes
-// (on mama's recordings: 20 of 60 right with her 60 phrases, 16 with the 100-phrase practice list added).
+// (on one speaker's test recordings: 20 of 60 right with their own 60 phrases, 16 with the 100-phrase practice list added).
 // Until she has 20 saved phrases, the practice list for this language fills in.
 const talkPhrases=()=>rows.length>=20?rows.map(r=>r.text):[...rows.map(r=>r.text),...phrases]
 function card(name,note,result){
