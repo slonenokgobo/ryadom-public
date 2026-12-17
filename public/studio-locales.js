@@ -123,13 +123,13 @@ export const steps={
  en:[
   'Tap Start recording, read the phrase aloud, then tap Stop.',
   'Check the words and tap Save phrase. Your profile keeps each saved phrase, even if you come back another day.',
-  'After 5 saved phrases, tap Train my model. It learns your voice and is tested on phrases it has not heard, in up to an hour. If it needs more examples, the card shows how many.',
-  'After two successful tests in a row, Talk opens. Say what you want, check the text, then tap Speak to have it read aloud.'
+  'After 5 saved phrases the app starts learning your voice by itself. It takes up to an hour. If it needs more phrases, the Your voice card shows how many.',
+  'When the app understands you well enough, Talk opens. Say what you want, check the text, then tap Speak to have it read aloud.'
  ],
  ru:[
   'Нажмите «Начать запись», прочитайте фразу вслух и нажмите «Стоп».',
   'Проверьте текст и нажмите «Сохранить фразу». Все сохранённые фразы останутся в профиле. Можно продолжить в другой день.',
-  'После первых 5 фраз нажмите «Обучить модель». Она учится понимать ваш голос и проверяется на фразах, которых не слышала, — до часа. Если понадобится больше записей, карточка покажет, сколько осталось.',
+  'После первых 5 фраз приложение само начнёт учиться понимать ваш голос. Это занимает до часа. Если понадобится больше фраз, карточка «Ваш голос» покажет, сколько осталось.',
   'После двух успешных проверок подряд откроется «Разговор». Скажите, что хотите, проверьте текст и нажмите «Озвучить».'
  ]
 }

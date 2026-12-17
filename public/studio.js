@@ -1,5 +1,5 @@
 import {prepareInput,sealInput} from './secure-input.js'
-import {minimum,requiredMatches} from './training.js'
+import {minimum} from './training.js'
 import {steps,privacyLabels,welcome,adaptive,copy,guide,practiceActions,coaching} from './studio-locales.js'
 import {packs} from './packs.js'
 const $=id=>document.getElementById(id)
@@ -31,7 +31,7 @@ export async function clearUploads(profile){
 export function studio(profile,lang,onAccess){
  const tr=(en,ru)=>lang==='ru'?ru:en
  const root=$('studio')
- let active=true,ready,flushing,poll,stored,requesting=false,revision=0
+ let active=true,ready,flushing,poll,stored,requesting=false,revision=0,started
  const supported=Object.hasOwn(packs,lang)
  const c=copy[lang]?.split('|')
  root.hidden=!supported
@@ -78,48 +78,44 @@ export function studio(profile,lang,onAccess){
  const canTalk=()=>active&&!!ready
  // A request in a pending state is resubmitted: the server now starts training at once.
  const canRequest=()=>active&&!!profile&&stored?.remaining===0&&stored.state!=='training'&&!requesting
- // Plain-language model card. Long explanations exist in English and Russian only;
- // other languages keep their translated short labels.
+ // Plain words for people who tire easily: no "model", "training" or "test", and no decision to make.
+ // Learning starts by itself once enough phrases are saved. A button appears only when something
+ // needs the person: an error, or uploads that were never allowed. Long text is English and Russian only.
  const plain=['en','ru'].includes(lang)
+ const phrases=n=>n+' more '+(n===1?'phrase':'phrases')
  const m={
-  title:tr('Your voice model','Ваша модель голоса'),
-  collecting:tr('Collecting phrases','Сбор фраз'),
-  trainable:tr('Ready to train','Можно обучать'),
-  training:c?.[6]||tr('Training…','Обучается…'),
-  ready:c?.[7]||tr('Ready','Готова'),
-  error:tr('Error','Ошибка'),
-  collect:n=>tr('Save '+n+' more '+(n===1?'phrase':'phrases')+'. Then you can train a model that learns your voice.','Сохраните ещё несколько фраз (осталось: '+n+'). Затем можно обучить модель на вашем голосе.'),
-  more:n=>tr('Your model works. Save '+n+' more '+(n===1?'phrase':'phrases')+' to update it.','Модель работает. Чтобы её обновить, сохраните ещё фраз: '+n+'.'),
-  first:tr('You have saved enough phrases. Training teaches Whisper your voice from them, then tests it on phrases it did not learn from. It takes up to an hour, and you can keep practising.',
-   'Фраз уже достаточно. При обучении Whisper учится понимать ваш голос, а затем проверяется на фразах, которых не слышал. Это занимает до часа, практиковаться можно дальше.'),
-  update:tr('Train again so the model also learns from your new phrases. The current model keeps working meanwhile.','Обучите модель ещё раз, чтобы она учла новые фразы. Текущая модель пока продолжит работать.'),
-  confirm:tr('The last test passed. Train once more so it is confirmed on new phrases.','Последняя проверка пройдена. Обучите ещё раз, чтобы подтвердить результат на новых фразах.'),
-  retrain:tr('The last test did not pass yet. Train again with your new phrases.','Последняя проверка пока не пройдена. Обучите модель ещё раз с новыми фразами.'),
-  running:tr('Learning from your recordings, then testing on ones it has not heard. This can take up to an hour. You can keep practising: this card updates by itself.','Модель учится на ваших записях, затем проверяется на тех, что не слышала. Это может занять до часа. Можно продолжать практику: статус обновится сам.'),
-  broken:tr('Training stopped with an error. Your recordings are safe. Try again.','Обучение остановилось из-за ошибки. Записи сохранены. Попробуйте снова.'),
-  train:c?.[2]||tr('Train my model','Обучить модель'),
-  refresh:c?.[4]||tr('Update my model','Обновить модель'),
+  title:tr('Your voice','Ваш голос'),
+  learning:c?.[6]||tr('Learning now','Учится'),
+  knows:c?.[7]||tr('Understands you','Понимает вас'),
+  problem:tr('Problem','Ошибка'),
+  collect:n=>tr('Save '+phrases(n)+'. Then the app starts learning your voice by itself.','Осталось сохранить фраз: '+n+'. Потом приложение само начнёт учиться понимать ваш голос.'),
+  more:n=>tr('The app understands you now, and you can use Talk. After '+phrases(n)+' it will learn again by itself.','Приложение уже понимает вас, можно пользоваться «Разговором». Когда вы сохраните ещё фраз: '+n+', оно само поучится снова.'),
+  confirm:n=>tr('Good progress: the app understood you well. Save '+phrases(n)+' so it can make sure.','Хороший результат: приложение хорошо вас поняло. Чтобы оно убедилось, осталось сохранить фраз: '+n+'.'),
+  retry:n=>tr('The app needs more of your phrases to understand you well. Save '+phrases(n)+' and it will try again by itself.','Приложению нужно больше ваших фраз. Осталось сохранить фраз: '+n+', потом оно само попробует снова.'),
+  start:tr('Enough phrases saved. The app is ready to learn your voice.','Фраз достаточно. Приложение готово учиться понимать ваш голос.'),
+  running:tr('The app is learning your voice from your saved phrases. This takes up to an hour. You don’t need to wait here: keep practising or come back later.','Приложение учится понимать ваш голос по сохранённым фразам. Это занимает до часа. Ждать не нужно: можно практиковаться дальше или вернуться позже.'),
+  broken:tr('Something went wrong while learning. Your phrases are safe.','Во время обучения что-то пошло не так. Ваши фразы сохранены.'),
+  allow:tr('Start learning my voice','Начать учиться моему голосу'),
   again:tr('Try again','Попробовать снова'),
   saved:c?.[8]||tr('Saved','Сохранено'),
-  result:(score,size,passed,need)=>tr('Last test: '+score+' of '+size+' phrases recognised exactly · '+(passed?'passed':'needs '+need),
-   'Последняя проверка: без ошибок '+score+' из '+size+' · '+(passed?'пройдена':'нужно '+need))
+  result:(score,size)=>tr('Last time it understood '+score+' of '+size+' phrases exactly.','В прошлый раз без ошибок понято фраз: '+score+' из '+size+'.')
  }
  say('modelTitle',m.title)
+ const broken=()=>['failed','rejected'].includes(stored?.state)
  function indicator(){
   say('upload',practiceActions[lang][1])
   $('upload').hidden=!enabled()
   $('workspace').hidden=!profile
-  $('requestTrain').hidden=!canRequest()
-  const state=stored?.state,remaining=stored?.remaining
-  const failed=['failed','rejected'].includes(state)
-  const chip=!stored?'':state==='training'?m.training:failed?m.error:remaining===0?m.trainable:ready?m.ready:m.collecting
+  // Ask only when learning cannot start on its own.
+  $('requestTrain').hidden=!canRequest()||(enabled()&&!broken())
+  const state=stored?.state,remaining=stored?.remaining,failed=broken()
+  const chip=state==='training'?m.learning:failed?m.problem:ready?m.knows:''
   say('modelState',chip)
-  $('modelState').className=state==='training'?'busy':failed?'bad':ready&&remaining?'good':''
+  $('modelState').className=state==='training'?'busy':failed?'bad':ready?'good':''
   const info=!stored?'':state==='training'?m.running:failed?m.broken:
-   remaining?(ready?m.more(remaining):m.collect(remaining)):
-   stored.confirm?m.confirm:ready?m.update:stored.report?m.retrain:m.first
+   !remaining?m.start:ready?m.more(remaining):stored.confirm?m.confirm(remaining):stored.report?m.retry(remaining):m.collect(remaining)
   say('studioInfo',plain?info:state==='training'||failed?states[state]:stored?.confirm?confirmation:ready&&remaining?coaching[lang][0]:'')
-  say('requestTrain',failed?m.again:ready&&!stored?.confirm?m.refresh:m.train)
+  say('requestTrain',failed?m.again:m.allow)
   onAccess(canTalk())
  }
  indicator()
@@ -142,7 +138,7 @@ export function studio(profile,lang,onAccess){
    else $('meter').value=goal?goal-remaining:0
    $('meter').hidden=!training&&(!goal||!remaining)
    const totals=[m.saved+' · '+r.count]
-   if(remaining&&!training)totals.push((steps[lang]?(ready?tr('Until update','До обновления'):tr('Until training','До обучения')):left)+' · '+remaining)
+   if(remaining&&!training&&!plain)totals.push(left+' · '+remaining)
    $('progress').replaceChildren(...totals.map(value=>{
     const span=document.createElement('span')
     span.textContent=value
@@ -157,9 +153,11 @@ export function studio(profile,lang,onAccess){
     if(report.stalled)lines.push(stalled)
    }
    say('report',lines.filter(Boolean).join('\n'))
-   say('lastTest',report&&!training&&plain?m.result(report.score,report.size,report.passed,requiredMatches(report.size)):'')
+   say('lastTest',report&&!training&&plain?m.result(report.score,report.size):'')
    clearTimeout(poll)
    if(training)poll=setTimeout(refresh,30000)
+   // Start learning by itself, once per saved count, so a failure never loops.
+   if(canRequest()&&enabled()&&!broken()&&started!==r.count){started=r.count;learn()}
   }catch{if(active){say('progress',unavailable);clearTimeout(poll);poll=setTimeout(refresh,60000)}}
  }
  async function drain(){
@@ -224,8 +222,8 @@ export function studio(profile,lang,onAccess){
   say('saving','')
  }
  $('retry').onclick=retry
- $('requestTrain').onclick=async()=>{
-  if(!canRequest()||!await authorize($('requestTrain').textContent)||!canRequest())return
+ async function learn(){
+  if(!canRequest())return
   requesting=true
   $('requestTrain').hidden=true
   try{
@@ -233,6 +231,9 @@ export function studio(profile,lang,onAccess){
    if(enabled())await api('request',{consent:'modal-v1'})
   }catch{if(active)say('sync',packs[lang][80])}
   finally{requesting=false;await refresh()}
+ }
+ $('requestTrain').onclick=async()=>{
+  if(canRequest()&&await authorize($('requestTrain').textContent))learn()
  }
  function resume(){if(!document.hidden)enabled()?retry():refresh()}
  window.addEventListener('online',resume)
