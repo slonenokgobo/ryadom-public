@@ -62,3 +62,25 @@ export function compare(history,value,key='stock'){
  const best=Math.max(...earlier),first=earlier.at(-1)
  return {best,record:value>best,since:value-first}
 }
+
+// Talk: rank saved phrases by how close they are to what a model heard. Character edits over the
+// phrase length, ignoring case, spaces, punctuation and ё/е. On mama's 60 recordings the fine-tuned
+// model's closest phrase was right 20 times in 60 and within the top three 25 times.
+const letters=s=>s.normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[\s\p{P}\p{S}]/gu,'')
+function edits(a,b){
+ let row=Array.from({length:b.length+1},(_,i)=>i)
+ for(let i=0;i<a.length;i++){
+  const next=[i+1]
+  for(let j=0;j<b.length;j++)next.push(Math.min(row[j+1]+1,next[j]+1,row[j]+(a[i]!==b[j])))
+  row=next
+ }
+ return row[b.length]
+}
+export function closest(heard,phrases,count=3){
+ const h=[...letters(heard||'')]
+ if(!h.length)return []
+ const seen=new Set()
+ return phrases.filter(p=>{const k=letters(p);if(!k||seen.has(k))return false;seen.add(k);return true})
+  .map(p=>{const k=[...letters(p)];return {phrase:p,distance:edits(k,h)/k.length}})
+  .sort((a,b)=>a.distance-b.distance).slice(0,count).map(x=>x.phrase)
+}

@@ -7,7 +7,7 @@ let session,priorProfile,priorLang,recording
 import {connect,newCode} from './cloud.js'
 import {features,microphone} from './sound.js'
 import {measure,trim,wav,difference,change} from './history.js'
-import {score,standing,compare} from './score.js'
+import {score,standing,compare,closest} from './score.js'
 import {hear} from './listen.js'
 const $=id=>document.getElementById(id)
 const text=(id,value)=>$(id).textContent=value
@@ -49,9 +49,13 @@ const L={
  listening:{en:'Listening…',ru:'Слушает…'},
  remote:{en:'Listening… This can take up to a minute.',ru:'Слушает… Это может занять до минуты.'},
  failed:{en:'Could not recognise this recording.',ru:'Не удалось распознать запись.'},
- notYet:{en:'Not trained yet. Save {n} more phrases, then request training to see this score.',ru:'Пока не обучена. Сохраните ещё {n} фраз и запросите обучение, чтобы видеть эту оценку.'},
- askTraining:{en:'Not trained yet. Request training to see this score.',ru:'Пока не обучена. Запросите обучение, чтобы видеть эту оценку.'},
- firstTraining:{en:'Your first model is being trained. Its score appears here when it is ready.',ru:'Ваша первая модель обучается. Её оценка появится здесь, когда она будет готова.'},
+ notYet:{en:'Not ready yet. After {n} more saved phrases the app starts learning your voice, and its score appears here.',ru:'Пока не готово. Когда вы сохраните ещё фраз: {n}, приложение начнёт учиться вашему голосу, и оценка появится здесь.'},
+ offerLine:{en:'In Talk it would offer: «{p}»',ru:'В «Разговоре» оно предложит: «{p}»'},
+ offer:{en:'Which phrase did you mean? Tap it to say it aloud.',ru:'Какую фразу вы имели в виду? Нажмите её, чтобы озвучить.'},
+ heardRaw:{en:'The app heard: «{p}»',ru:'Приложение услышало: «{p}»'},
+ noOffer:{en:'No close phrase found. Type the message or try again.',ru:'Похожих фраз не нашлось. Напишите текст или попробуйте ещё раз.'},
+ askTraining:{en:'Not ready yet. The app starts learning your voice by itself, and its score appears here.',ru:'Пока не готово. Приложение само начнёт учиться вашему голосу, и оценка появится здесь.'},
+ firstTraining:{en:'The app is learning your voice. This score appears here when it is done.',ru:'Приложение учится понимать ваш голос. Оценка появится здесь, когда обучение закончится.'},
  newBest:{en:'New best for this phrase: {n}!',ru:'Новый рекорд для этой фразы: {n}!'},
  best:{en:'Best for this phrase: {n}.',ru:'Лучший результат для этой фразы: {n}.'},
  firstScore:{en:'First score for this phrase. Record it again another day to see your progress.',ru:'Первая оценка для этой фразы. Запишите её снова в другой день, чтобы увидеть прогресс.'},
@@ -159,6 +163,10 @@ function heardLine(ops){
  }
  return p
 }
+// Phrases Talk can offer: her own saved phrases. Fewer candidates means fewer lookalikes
+// (on mama's recordings: 20 of 60 right with her 60 phrases, 16 with the 100-phrase practice list added).
+// Until she has 20 saved phrases, the practice list for this language fills in.
+const talkPhrases=()=>rows.length>=20?rows.map(r=>r.text):[...rows.map(r=>r.text),...phrases]
 function card(name,note,result){
  const box=document.createElement('article')
  box.className='score'
@@ -172,6 +180,12 @@ function card(name,note,result){
   const meter=document.createElement('div'),bar=document.createElement('i')
   meter.className='meter';meter.setAttribute('aria-hidden','true');bar.style.width=result.value+'%'
   meter.append(bar);box.append(meter,heardLine(result.ops))
+  if(result.offer){
+   const p=document.createElement('p')
+   p.className='offerLine'+(result.right?' right':'')
+   p.textContent=tx(L.offerLine).replace('{p}',()=>result.offer)+(result.right?' ✓':'')
+   box.append(p)
+  }
  }else{
   const p=document.createElement('p')
   p.className='wait'
@@ -188,6 +202,8 @@ function scored(){
   if(r&&!r.pending&&!r.failed&&r.text!=null){
    const s=score(phrase,r.text,lang)
    out[key]={value:s.score,ops:s.ops,text:r.text}
+   // Show what Talk would offer, so progress is visible before exact transcripts are.
+   if(key==='own'){out.own.offer=closest(r.text,talkPhrases(),1)[0];out.own.right=!!out.own.offer&&score(phrase,out.own.offer,lang).exact}
   }
  }
  return out
@@ -227,8 +243,28 @@ function encouragement({stock,own}){
 let sequence=0
 function interrupt(){sequence++}
 $('draft').oninput=()=>{interrupt();if(heardBy)showScores()}
+// Talk: offer the closest saved phrases as big buttons. One tap says it aloud.
+function offer(heard){
+ const options=closest(heard,talkPhrases())
+ $('draft').value=(options[0]||heard).slice(0,240)
+ text('offerTitle',options.length?tx(L.offer):tx(L.noOffer))
+ $('suggestions').replaceChildren(...options.map(p=>{
+  const b=document.createElement('button')
+  b.textContent=p
+  b.onclick=()=>{
+   $('draft').value=p
+   for(const other of $('suggestions').children)other.setAttribute('aria-pressed',String(other===b))
+   speak(p)
+  }
+  return b
+ }))
+ text('heardRaw',heard?tx(L.heardRaw).replace('{p}',()=>heard):'')
+ $('offer').hidden=false
+ status(heard?'':t(59))
+}
 function reset(){
  interrupt()
+ $('offer').hidden=true
  $('activity').classList.remove('reviewing')
  attempt++
  heardBy=null
@@ -321,8 +357,7 @@ async function stop(){
    status(t(56))
    recording.test().catch(()=>'').then(result=>{
     if(sequence!==turn)return
-    $('draft').value=result.slice(0,240)
-    status(result?t(58):t(59))
+    offer(result)
    })
   }
  }catch(e){status(e.message==='short-audio'?t(97):e.message)}

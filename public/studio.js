@@ -31,7 +31,7 @@ export async function clearUploads(profile){
 export function studio(profile,lang,onAccess){
  const tr=(en,ru)=>lang==='ru'?ru:en
  const root=$('studio')
- let active=true,ready,flushing,poll,stored,requesting=false,revision=0,started
+ let active=true,ready,verified,flushing,poll,stored,requesting=false,revision=0,started
  const supported=Object.hasOwn(packs,lang)
  const c=copy[lang]?.split('|')
  root.hidden=!supported
@@ -87,6 +87,8 @@ export function studio(profile,lang,onAccess){
   title:tr('Your voice','Ваш голос'),
   learning:c?.[6]||tr('Learning now','Учится'),
   knows:c?.[7]||tr('Understands you','Понимает вас'),
+  talk:tr('Talk is on','Можно говорить'),
+  matching:n=>tr('You can use Talk now. The app offers the closest of your saved phrases, so you just tap the right one. After '+phrases(n)+' it will learn more by itself.','Уже можно пользоваться «Разговором»: приложение предложит самые похожие из ваших фраз, останется нажать нужную. Когда вы сохраните ещё фраз: '+n+', оно само поучится снова.'),
   problem:tr('Problem','Ошибка'),
   collect:n=>tr('Save '+phrases(n)+'. Then the app starts learning your voice by itself.','Осталось сохранить фраз: '+n+'. Потом приложение само начнёт учиться понимать ваш голос.'),
   more:n=>tr('The app understands you now, and you can use Talk. After '+phrases(n)+' it will learn again by itself.','Приложение уже понимает вас, можно пользоваться «Разговором». Когда вы сохраните ещё фраз: '+n+', оно само поучится снова.'),
@@ -109,11 +111,11 @@ export function studio(profile,lang,onAccess){
   // Ask only when learning cannot start on its own.
   $('requestTrain').hidden=!canRequest()||(enabled()&&!broken())
   const state=stored?.state,remaining=stored?.remaining,failed=broken()
-  const chip=state==='training'?m.learning:failed?m.problem:ready?m.knows:''
+  const chip=state==='training'?m.learning:failed?m.problem:verified?m.knows:ready?m.talk:''
   say('modelState',chip)
   $('modelState').className=state==='training'?'busy':failed?'bad':ready?'good':''
   const info=!stored?'':state==='training'?m.running:failed?m.broken:
-   !remaining?m.start:ready?m.more(remaining):stored.confirm?m.confirm(remaining):stored.report?m.retry(remaining):m.collect(remaining)
+   !remaining?m.start:verified?m.more(remaining):ready?m.matching(remaining):stored.confirm?m.confirm(remaining):stored.report?m.retry(remaining):m.collect(remaining)
   say('studioInfo',plain?info:state==='training'||failed?states[state]:stored?.confirm?confirmation:ready&&remaining?coaching[lang][0]:'')
   say('requestTrain',failed?m.again:m.allow)
   onAccess(canTalk())
@@ -128,7 +130,9 @@ export function studio(profile,lang,onAccess){
    const r=await api('status')
    if(!active||turn!==revision)return
    stored=r
-   ready=r.count>=minimum&&r.ready
+   // Talk uses the best model there is: a verified one, or else the latest trained one with phrase matching.
+   ready=r.count>=minimum&&(r.ready||r.usable)
+   verified=!!ready&&ready===r.ready
    indicator()
    const {report,goal,remaining}=r
    const training=r.state==='training'
@@ -244,7 +248,7 @@ export function studio(profile,lang,onAccess){
   close(){active=false;clearTimeout(poll);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume)},
   authorize, canTalk, tr,
   // The personal model, for practice scores. A validated model keeps working while the next round trains.
-  get model(){return {ready:!!ready&&enabled(),state:stored?.state,remaining:stored?.remaining}},
+  get model(){return {ready:!!ready&&enabled(),verified,state:stored?.state,remaining:stored?.remaining}},
   record(samples){
    if(!enabled())return
    const clip=crypto.randomUUID()

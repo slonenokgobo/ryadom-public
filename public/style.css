@@ -154,3 +154,12 @@ summary{padding:14px 0;color:var(--ink);font-size:18px}
 .score p.wait{margin:4px 0 0;color:#5a5770}
 #cheer{margin:0;text-align:center;font-weight:600;color:var(--violet)}
 #cheer:empty{display:none}
+#offer{margin:0 0 14px;text-align:center}
+#offerTitle{margin:0 0 8px;font-weight:600}
+#suggestions{flex-direction:column}
+#suggestions button{width:100%;min-height:60px;font-size:21px;text-align:center}
+#suggestions button[aria-pressed=true]{background:var(--lav);border-color:var(--violet)}
+#heardRaw{margin:8px 0 0;font-size:15px;color:#5a5770;unicode-bidi:plaintext}
+#heardRaw:empty{display:none}
+.offerLine{margin:6px 0 0;font-size:15px;color:#5a5770}
+.offerLine.right{color:#24683a;font-weight:600}

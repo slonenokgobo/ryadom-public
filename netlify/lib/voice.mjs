@@ -37,6 +37,8 @@ export async function voice(req,store,profiles,secrets,send){
   }
   if(send&&['request','test'].includes(op)&&get('consent')!=='modal-v1')fail(409)
   const keys=prefix=>list(store,prefix)
+  // A verified model first, then a passed candidate, then any trained adapter.
+  const usableFile=async dir=>{for(const f of ['validated','candidate','adapter'])if(await store.getMetadata(dir+f))return f;return ''}
   const read=k=>store.get(k,{type:'json'})
   const present=async k=>!!await store.getMetadata(k)
   const put=async(k,data)=>store.setJSON(k,data,{onlyIfNew:true})
@@ -114,6 +116,8 @@ export async function voice(req,store,profiles,secrets,send){
      await store.set(j+'candidate',weights,{onlyIfNew:true})
     }
     if(!report.passed||(manifest.adaptive&&!manifest.candidate)){
+     // Keep a trained adapter that did not pass: Talk can still use it to pick the closest saved phrase.
+     if(!report.passed&&!manifest.evaluateOnly)await store.set(j+'adapter',await body(2000000),{onlyIfNew:true})
      if(!(await put(j+'more',report)).modified)fail(409)
      return json({ready:false})
     }
@@ -125,7 +129,7 @@ export async function voice(req,store,profiles,secrets,send){
    }
    if(trainer&&op==='fail'){if(!await present(j+'validated'))await put(j+'failed',true);return json({})}
    if(worker&&clipOk&&(await read(listen))?.job===job){
-    if(op==='model')return bytes(j+'validated')
+    if(op==='model')return bytes(j+(await usableFile(j)))
     if(op==='input')return bytes(input)
     if(op==='result'){
      const text=(await req.text()).trim()
@@ -171,7 +175,7 @@ export async function voice(req,store,profiles,secrets,send){
   if(op==='forget'&&clipOk){await store.delete(recording);return json({})}
   if(op==='result'&&clipOk)return json(await read(p+'result/'+clip)||{pending:true})
   if(op==='test'&&clipOk&&jobOk){
-   if(!await present(j+'validated')||!await present(input))fail(409)
+   if(!await usableFile(j)||!await present(input))fail(409)
    if(!await present(p+'result/'+clip)){
     const item={...info,clip}
     if((await put(listen,item)).modified&&send){
@@ -204,15 +208,20 @@ export async function voice(req,store,profiles,secrets,send){
   const result=completed&&await read(path+(completed===ready?'report':'more'))
   const report=result?.size?result:null
   const lastBatch=report?previous:prior
-  const attempt=completed===ready?null:report
-  const {fresh,goal,remaining,confirm}=plan(clips,ready,lastBatch,attempt)
+  let attempt=completed===ready?null:report
+  const usable=ready||jobs.find(v=>files.includes(p+'jobs/'+v+'/candidate')||files.includes(p+'jobs/'+v+'/adapter'))||null
+  // Runs from before adapters were kept left nothing for Talk. Retrain once on the recordings already saved,
+  // so nobody has to record again. A run of its own keeps its adapter, so this cannot repeat.
+  const rerun=!usable&&!!attempt&&!previous?.evaluateOnly
+  if(rerun)attempt=null
+  const {fresh,goal,remaining,confirm}=plan(clips,ready,rerun?null:lastBatch,attempt)
   if(confirm&&state==='more')state='confirm'
   if(op==='status')return json({reference:id.slice(0,12),count:clips.length,newCount:fresh.length,
-   goal,remaining,report,confirm,saved:files.filter(k=>k.startsWith(p+'features/')).length,state,ready})
+   goal,remaining,report,confirm,saved:files.filter(k=>k.startsWith(p+'features/')).length,state,ready,usable})
   if(remaining||state==='training')fail(409)
   let manifest=state==='pending'?await read(last+'request'):{
    profile:id,lang,cloud:!!send,job:Math.max(Date.now(),latest?parseInt(latest,10)+1:0)+'-'+hash(fresh.join()).slice(0,16),
-   ...adaptiveRequest(clips,ready,prior,lastBatch,attempt)
+   ...adaptiveRequest(clips,ready,prior,rerun?null:lastBatch,attempt)
   }
   // Reserve one immutable request for this snapshot, including concurrent clicks.
   if(state!=='pending'){

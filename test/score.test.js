@@ -47,3 +47,11 @@ test('compares a new score with earlier recordings of the phrase',()=>{
  assert.deepEqual(compare([{stock:70},{},{stock:40}],80),{best:70,record:true,since:40})
  assert.deepEqual(compare([{own:90}],80,'own'),{best:90,record:false,since:-10})
 })
+test('closest saved phrases for what a model heard',async()=>{
+ const {closest}=await import('../public/score.js')
+ const list=['Я хочу пить.','Доброе утро!','Подойди ко мне.','Я хочу спать.','Доброе утро!']
+ assert.deepEqual(closest('я хочу печь',list,2),['Я хочу пить.','Я хочу спать.'])
+ assert.equal(closest('Двое утро.',list)[0],'Доброе утро!')
+ assert.equal(closest('Двое утро.',list).filter(p=>p==='Доброе утро!').length,1)
+ assert.deepEqual(closest('',list),[])
+})
