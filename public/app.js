@@ -70,8 +70,19 @@ const L={
  scoreTrend:{en:'Clarity (general Whisper)',ru:'Понятность (обычный Whisper)'},
  ownTrend:{en:'Your model',ru:'Ваша модель'},
  scoring:{en:'Scoring the recording…',ru:'Оцениваю запись…'},
- points:{en:'pts',ru:'п.'}
+ points:{en:'pts',ru:'п.'},
+ collecting:{en:'Collecting your voice',ru:'Собираем ваш голос'},
+ collectNote:{en:'At first the app won’t understand you, and that’s normal. Save this phrase to teach it your voice. Phrases left before it starts learning by itself: {n}.',ru:'Сначала приложение не будет вас понимать, и это нормально. Сохраните эту фразу, чтобы научить его вашему голосу. Ещё фраз: {n}, и оно само начнёт учиться.'},
+ collectReady:{en:'At first the app won’t understand you, and that’s normal. Save this phrase: you have enough, and the app starts learning your voice by itself.',ru:'Сначала приложение не будет вас понимать, и это нормально. Сохраните эту фразу: фраз уже достаточно, и приложение само начнёт учиться вашему голосу.'},
+ learningNow:{en:'The app is learning your voice from the phrases you saved. Until it finishes, it can’t understand you yet. You can keep saving phrases: they help next time.',ru:'Приложение учится по сохранённым фразам. Пока обучение не закончится, оно ещё не может вас понять. Можно продолжать сохранять фразы: они пригодятся в следующий раз.'},
+ ordinary:{en:'What ordinary speech recognition heard',ru:'Что услышало обычное распознавание речи'},
+ ordinaryNote:{en:'Ordinary speech recognition is not made for voices affected by illness. That’s why the app learns yours.',ru:'Обычное распознавание речи не рассчитано на голос, изменённый болезнью. Поэтому приложение учится понимать именно ваш.'},
+ savedLeft:{en:'✓ Saved. Phrases left before the app starts learning your voice: {n}.',ru:'✓ Сохранено. Ещё фраз: {n}, и приложение начнёт учиться вашему голосу.'},
+ savedEnough:{en:'✓ Saved. That’s enough: the app is starting to learn your voice.',ru:'✓ Сохранено. Фраз достаточно: приложение начинает учиться вашему голосу.'},
+ talkLock:{en:'🔒 Talk opens after the app learns your voice.',ru:'🔒 «Разговор» откроется, когда приложение выучит ваш голос.'}
 }
+// Before the first model, practice is collecting: no score, no red, and a plain reason why recognition is poor.
+const collecting=()=>!!cloud&&!!session&&!session.canTalk()
 const find=s=>rows.find(r=>norm(r.text)===norm(s))
 const fill=(o,n)=>tx(o).replace('{n}',n)
 const plus=n=>(n>0?'+':n<0?'−':'±')+Math.abs(n)
@@ -100,9 +111,13 @@ function refresh(){
   text('resume',coaching[lang][4])
   priorProfile=cloud;priorLang=lang
   session=studio(cloud,lang,allowed=>{
-   $('modes').hidden=!allowed
+   // Talk stays visible but locked, with the reason, so people know it is coming.
+   $('modes').hidden=false
    $('talk').disabled=busy||!allowed
+   $('talkLock').hidden=allowed
+   text('talkLock',tx(L.talkLock))
    if(!allowed&&!practice)mode(true)
+   scoreboard()
   })
  }
  text('profile',cloud?.username?'@'+cloud.username:cloud?t(42)+' · '+rows.length:t(2))
@@ -129,8 +144,9 @@ function scoreboard(){
  const s=standing(rows),parts=[]
  if(s.streak>1)parts.push(fill(L.streak,s.streak))
  if(s.today)parts.push(fill(L.today,s.today))
- if(s.clarity!=null)parts.push(fill(L.clarity,s.clarity))
- if(s.improvement)parts.push(fill(L.improved,plus(s.improvement)))
+ // Clarity is general Whisper's score: before the first model it only says what ordinary recognition misses.
+ if(s.clarity!=null&&!collecting())parts.push(fill(L.clarity,s.clarity))
+ if(s.improvement&&!collecting())parts.push(fill(L.improved,plus(s.improvement)))
  $('scoreboard').replaceChildren(...parts.map(p=>{const span=document.createElement('span');span.textContent=p;return span}))
  $('scoreboard').title=s.clarity!=null?tx(L.clarityHelp):''
  $('scoreboard').hidden=!cloud||!practice||!parts.length
@@ -212,6 +228,7 @@ function showScores(){
  if(!heardBy||!practice)return $('scores').hidden=true
  const values=scored(),cards=[]
  const wait=(r,remote)=>r.failed?tx(L.failed):remote?tx(L.remote):r.first?tx(L.starting):tx(L.listening)
+ if(heardBy.own?.absent)return showCollecting(values.stock,wait(heardBy.stock),heardBy.own)
  cards.push(card(tx(L.general),tx(L.generalNote),values.stock||{message:wait(heardBy.stock)}))
  const own=heardBy.own
  if(own){
@@ -224,6 +241,20 @@ function showScores(){
  cheer.id='cheer'
  cheer.textContent=encouragement(values)
  $('scores').replaceChildren(...cards,cheer)
+ $('scores').hidden=false
+}
+function showCollecting(stock,waiting,own){
+ const box=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p')
+ box.className='score collecting'
+ h.textContent=tx(L.collecting)
+ p.textContent=['pending','training'].includes(own.state)?tx(L.learningNow):own.remaining?fill(L.collectNote,own.remaining):tx(L.collectReady)
+ const more=document.createElement('details'),summary=document.createElement('summary'),note=document.createElement('p')
+ summary.textContent=tx(L.ordinary)
+ note.className='wait'
+ note.textContent=tx(L.ordinaryNote)
+ more.append(summary,stock?heardLine(stock.ops):Object.assign(document.createElement('p'),{className:'wait',textContent:waiting}),note)
+ box.append(h,p,more)
+ $('scores').replaceChildren(box)
  $('scores').hidden=false
 }
 function encouragement({stock,own}){
@@ -435,7 +466,8 @@ $('learn').onclick=async()=>{
    if(++practiceCount%10===0)rest(true)
   }
   text('saving','')
-  status(t(70))
+  const {remaining}=session.model
+  status(collecting()&&remaining!=null?remaining?fill(L.savedLeft,remaining):tx(L.savedEnough):t(70))
  }catch(e){status(t(72)+' '+e.message)}
  finally{lock(false)}
 }

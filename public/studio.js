@@ -90,7 +90,10 @@ export function studio(profile,lang,onAccess){
   talk:tr('Talk is on','Можно говорить'),
   matching:n=>tr('You can use Talk now. The app offers the closest of your saved phrases, so you just tap the right one. After '+phrases(n)+' it will learn more by itself.','Уже можно пользоваться «Разговором»: приложение предложит самые похожие из ваших фраз, останется нажать нужную. Когда вы сохраните ещё фраз: '+n+', оно само поучится снова.'),
   problem:tr('Problem','Ошибка'),
-  collect:n=>tr('Save '+phrases(n)+'. Then the app starts learning your voice by itself.','Осталось сохранить фраз: '+n+'. Потом приложение само начнёт учиться понимать ваш голос.'),
+  collect:n=>tr('At first the app won’t understand you, and that’s normal. Each phrase you save teaches it your voice. After '+phrases(n)+' it starts learning by itself.','Сначала приложение не будет вас понимать, и это нормально. Каждая сохранённая фраза учит его вашему голосу. Осталось сохранить фраз: '+n+', потом оно само начнёт учиться.'),
+  // The whole path, visible from the first minute, so a poor first result reads as step one, not a verdict.
+  path:[tr('Record your phrases','Запишите свои фразы'),tr('The app learns your voice','Приложение учится'),tr('Talk: the app understands you','«Разговор»: приложение понимает вас')],
+  of:(done,goal)=>tr(done+' of '+goal,done+' из '+goal),
   more:n=>tr('The app understands you now, and you can use Talk. After '+phrases(n)+' it will learn again by itself.','Приложение уже понимает вас, можно пользоваться «Разговором». Когда вы сохраните ещё фраз: '+n+', оно само поучится снова.'),
   confirm:n=>tr('Good progress: the app understood you well. Save '+phrases(n)+' so it can make sure.','Хороший результат: приложение хорошо вас поняло. Чтобы оно убедилось, осталось сохранить фраз: '+n+'.'),
   retry:n=>tr('The app needs more of your phrases to understand you well. Save '+phrases(n)+' and it will try again by itself.','Приложению нужно больше ваших фраз. Осталось сохранить фраз: '+n+', потом оно само попробует снова.'),
@@ -118,6 +121,15 @@ export function studio(profile,lang,onAccess){
    !remaining?m.start:verified?m.more(remaining):ready?m.matching(remaining):stored.confirm?m.confirm(remaining):stored.report?m.retry(remaining):m.collect(remaining)
   say('studioInfo',plain?info:state==='training'||failed?states[state]:stored?.confirm?confirmation:ready&&remaining?coaching[lang][0]:'')
   say('requestTrain',failed?m.again:m.allow)
+  const step=state==='training'?1:ready?2:0
+  $('journey').hidden=!plain||!stored
+  $('journey').replaceChildren(...m.path.map((label,i)=>{
+   const li=document.createElement('li')
+   li.className=i<step?'done':i===step?'now':''
+   if(i===step)li.setAttribute('aria-current','step')
+   li.textContent=label+(i===0&&step===0&&stored?.goal?' · '+m.of(stored.goal-stored.remaining,stored.goal):'')
+   return li
+  }))
   onAccess(canTalk())
  }
  indicator()
@@ -248,7 +260,7 @@ export function studio(profile,lang,onAccess){
   close(){active=false;clearTimeout(poll);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume)},
   authorize, canTalk, tr,
   // The personal model, for practice scores. A validated model keeps working while the next round trains.
-  get model(){return {ready:!!ready&&enabled(),verified,state:stored?.state,remaining:stored?.remaining}},
+  get model(){return {ready:!!ready&&enabled(),verified,state:stored?.state,remaining:stored?.remaining,goal:stored?.goal}},
   record(samples){
    if(!enabled())return
    const clip=crypto.randomUUID()

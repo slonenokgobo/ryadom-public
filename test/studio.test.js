@@ -64,7 +64,7 @@ test('clips require a profile and explicit labels. Upload retries are idempotent
   assert.ok(welcome[lang].every(s=>s.trim()))
   assert.equal(coaching[lang].length,5)
   assert.equal(practiceActions[lang].length,2)
-  assert.ok(guide[lang][0].includes('5')&&guide[lang][1])
+  assert.ok(guide[lang][0].includes('10')&&guide[lang][1])
   if(!['ru','en'].includes(lang))assert.equal(copy[lang].split('|').length,10)
  }
 })
@@ -276,7 +276,7 @@ test('Modal jobs require renewed consent, start on request, use single-use dispa
  await purge(store,id)
  assert.deepEqual((await store.list({prefix:''})).blobs,[])
 })
-test('five-clip screening, adaptive thresholds, fresh holdouts and negation guard',async()=>{
+test('the first run trains at ten recordings, then adaptive thresholds, fresh holdouts and negation guard',async()=>{
  for(const [score,warnings,goal] of [[0,0,15],[1,0,15],[2,0,10],[3,0,5],[4,1,5],[4,0,5]]){
   const {profile,owner,store,id,api}=fixture()
   const add=async n=>{
@@ -289,9 +289,12 @@ test('five-clip screening, adaptive thresholds, fresh holdouts and negation guar
    const [job]=await (await api(owner,'queue')).json()
    return (await api(owner,'approve',job)).json()
   }
-  await add(5)
+  await add(9)
+  await api(profile,'request',{},null,409)
+  await add(1)
   const first=await screen()
-  assert.equal(first.evaluateOnly,true)
+  assert.equal(first.evaluateOnly,false)
+  assert.equal(first.holdout.length,5)
   await api(owner,'finish',{...first,matches:score,wordScore:70,warnings},'weights')
   const status=await (await api(profile,'status')).json()
   assert.equal(status.remaining,goal)
@@ -303,8 +306,29 @@ test('five-clip screening, adaptive thresholds, fresh holdouts and negation guar
   const next=await screen()
   assert.equal(next.evaluateOnly,status.confirm)
   assert.ok(next.holdout.every(k=>fresh.includes(k)))
-  assert.equal(next.clips.length,status.confirm?5:goal+5)
+  assert.equal(next.clips.length,status.confirm?5:goal+10)
  }
+})
+test('a stock-only check from the old five-recording start is followed by training at ten in total',async()=>{
+ const {profile,owner,store,id,api}=fixture()
+ const add=async n=>{for(let i=0;i<n;i++)await store.set(id+'/ru/label/'+randomUUID(),'label')}
+ // The request the old server wrote for five recordings: a check of stock Whisper, nothing trained.
+ await add(5)
+ const job=Date.now()+'-0000000000000000',clips=(await store.list({prefix:id+'/ru/label/'})).blobs.map(b=>b.key.split('/').pop()).sort()
+ await store.setJSON(id+'/ru/jobs/'+job+'/request',{profile:id,lang:'ru',job,clips,snapshot:clips,holdout:clips,evaluationSize:5,evaluateOnly:true,screen:true,adaptive:true})
+ await store.setJSON(id+'/ru/jobs/'+job+'/decision',{op:'approve',at:Date.now()})
+ await store.setJSON(id+'/ru/jobs/'+job+'/more',{score:2,size:5,passed:false})
+ await add(3)
+ let status=await (await api(profile,'status')).json()
+ assert.equal(status.usable,null)
+ assert.equal(status.report,null)
+ assert.equal(status.remaining,2)
+ await add(2)
+ await api(profile,'request')
+ const [next]=await (await api(owner,'queue')).json()
+ const manifest=await (await api(owner,'approve',next)).json()
+ assert.equal(manifest.clips.length,10)
+ assert.equal(manifest.evaluateOnly,false)
 })
 test('60-clip intake uses 48 for fitting, then verifies on fresh recordings only',async()=>{
  const {profile,owner,store,id,api}=fixture()

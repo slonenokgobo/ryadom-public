@@ -7,7 +7,8 @@ const hash=s=>createHash('sha256').update(s).digest('hex')
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
 const json=(data,status=200)=>Response.json(data,{headers,status})
 const fail=status=>{throw json({error:status},status)}
-const eligible=m=>m.clips.length>=(m.adaptive?minimum:m.base?updateMinimum:100)
+// The first run needs the full minimum. Later checks may use as few as five fresh recordings.
+const eligible=m=>m.clips.length>=(m.adaptive?(m.screen?minimum:5):m.base?updateMinimum:100)
 const details=m=>({...m,evaluationSize:m.evaluationSize??Math.ceil(m.clips.length/5)})
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const languages='ru en es fr de pt it nl zh ja ko no pl sv tr ar hi'.split(' ')
@@ -210,14 +211,15 @@ export async function voice(req,store,profiles,secrets,send){
   const lastBatch=report?previous:prior
   let attempt=completed===ready?null:report
   const usable=ready||jobs.find(v=>files.includes(p+'jobs/'+v+'/candidate')||files.includes(p+'jobs/'+v+'/adapter'))||null
-  // Runs from before adapters were kept left nothing for Talk. Retrain once on the recordings already saved,
-  // so nobody has to record again. A run of its own keeps its adapter, so this cannot repeat.
-  const rerun=!usable&&!!attempt&&!previous?.evaluateOnly
+  // Runs from before adapters were kept left nothing for Talk, and a first check of stock Whisper alone
+  // (from when it ran at 5 recordings) trained nothing. Train on the recordings already saved instead,
+  // so nobody records extra. A training run keeps its adapter, so this cannot repeat.
+  const rerun=!usable&&!!attempt&&!previous?.candidate
   if(rerun)attempt=null
   const {fresh,goal,remaining,confirm}=plan(clips,ready,rerun?null:lastBatch,attempt)
   if(confirm&&state==='more')state='confirm'
   if(op==='status')return json({reference:id.slice(0,12),count:clips.length,newCount:fresh.length,
-   goal,remaining,report,confirm,saved:files.filter(k=>k.startsWith(p+'features/')).length,state,ready,usable})
+   goal,remaining,report:rerun?null:report,confirm,saved:files.filter(k=>k.startsWith(p+'features/')).length,state,ready,usable})
   if(remaining||state==='training')fail(409)
   let manifest=state==='pending'?await read(last+'request'):{
    profile:id,lang,cloud:!!send,job:Math.max(Date.now(),latest?parseInt(latest,10)+1:0)+'-'+hash(fresh.join()).slice(0,16),

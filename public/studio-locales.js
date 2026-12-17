@@ -19,23 +19,23 @@ hi:'सहेजे गए वाक्यांशों की रिकॉर
 
 // Onboarding and guidance after an unsuccessful verification.
 export const guide={
- en:['Start with 5 phrases. Confirm each transcript and request a check. Talk opens after two checks in a row with at least 80% exact matches.','Save more examples for the next check.'],
- ru:['Начните с 5 фраз. Проверьте текст каждой записи и запросите проверку. Для разговора нужны две проверки подряд с результатом не ниже 80%.','Запишите ещё несколько фраз для следующей проверки.'],
- es:['Graba y guarda al menos 5 frases. Puedes hacerlo en varios días. Tu perfil guarda cada ejemplo confirmado. Después solicita el entrenamiento. Podrás hablar cuando la aplicación te entienda bien.','Guarda más ejemplos y vuelve a solicitar el entrenamiento.'],
- fr:['Enregistrez au moins 5 phrases, sur plusieurs jours si vous voulez. Votre profil conserve chaque exemple confirmé. Demandez ensuite l’entraînement. Vous pourrez parler dès que l’application vous comprendra bien.','Enregistrez plus d’exemples et redemandez l’entraînement.'],
- de:['Nimm mindestens 5 Sätze auf, gern über mehrere Tage. Dein Profil speichert jedes bestätigte Beispiel. Fordere dann das Training an. Sobald die App dich zuverlässig versteht, kannst du sprechen.','Speichere weitere Beispiele und fordere das Training erneut an.'],
- pt:['Grave pelo menos 5 frases, ao longo de vários dias se quiser. O seu perfil guarda cada exemplo confirmado. Depois peça o treino. Poderá falar quando a aplicação o compreender bem.','Guarde mais exemplos e volte a pedir o treino.'],
- it:['Registra almeno 5 frasi, anche in più giorni. Il profilo conserva ogni esempio confermato. Poi richiedi l’addestramento. Potrai parlare quando l’app ti capirà bene.','Salva altri esempi e richiedi di nuovo l’addestramento.'],
- nl:['Neem minstens 5 zinnen op. Je mag er meerdere dagen over doen. Je profiel bewaart elk bevestigd voorbeeld. Vraag daarna training aan. Je kunt praten zodra de app je goed begrijpt.','Sla meer voorbeelden op en vraag opnieuw training aan.'],
- zh:['请录制至少5个短句，可以分多天完成。每个确认的示例都会保存在个人资料中。然后申请训练。当应用能可靠地听懂你时，对话功能就会开启。','请保存更多示例后再次申请训练。'],
- ja:['少なくとも5文を録音してください。何日かに分けても大丈夫です。確認した例はすべてプロフィールに保存されます。その後、学習を依頼します。音声を正確に認識できるようになると会話が使えます。','例を追加して、もう一度学習を依頼してください。'],
- ko:['최소 5문장을 녹음하세요. 여러 날에 걸쳐 해도 됩니다. 확인한 예시는 모두 프로필에 저장됩니다. 그다음 학습을 요청하세요. 앱이 말을 잘 알아들으면 대화 기능이 열립니다.','예시를 더 저장한 후 다시 학습을 요청하세요.'],
- no:['Ta opp minst 5 setninger, gjerne over flere dager. Profilen lagrer hvert bekreftede eksempel. Be deretter om trening. Du kan snakke når appen forstår deg godt.','Lagre flere eksempler og be om trening på nytt.'],
- pl:['Nagraj co najmniej 5 zdań. Możesz to robić przez kilka dni. Profil zachowuje każdy potwierdzony przykład. Potem poproś o trening. Rozmowa będzie dostępna, gdy aplikacja będzie Cię dobrze rozumieć.','Zapisz więcej przykładów i ponownie poproś o trening.'],
- sv:['Spela in minst 5 meningar, gärna över flera dagar. Din profil sparar varje bekräftat exempel. Begär sedan träning. Du kan prata när appen förstår dig väl.','Spara fler exempel och begär träning igen.'],
- tr:['En az 5 cümle kaydedin. Birkaç güne yayabilirsiniz. Onayladığınız her örnek profilinizde saklanır. Ardından eğitim isteyin. Uygulama sizi iyi anladığında konuşma açılır.','Daha fazla örnek kaydedip tekrar eğitim isteyin.'],
- ar:['سجّل 5 جملة على الأقل. يمكنك توزيعها على عدة أيام. يحتفظ ملفك بكل مثال تؤكده. ثم اطلب التدريب. تتاح المحادثة عندما يفهم التطبيق كلامك جيدًا.','احفظ المزيد من الأمثلة ثم اطلب التدريب مجددًا.'],
- hi:['कम से कम 5 वाक्य रिकॉर्ड करें। आप कई दिनों में यह कर सकते हैं। हर पुष्टि किया हुआ उदाहरण आपकी प्रोफ़ाइल में सहेजा जाता है। फिर प्रशिक्षण का अनुरोध करें। जब ऐप आपकी बात ठीक से समझने लगेगा तो बातचीत उपलब्ध होगी।','कुछ और उदाहरण सहेजें और फिर से प्रशिक्षण का अनुरोध करें।']
+ en:['Start with 10 phrases. Confirm each transcript and request a check. Talk opens after two checks in a row with at least 80% exact matches.','Save more examples for the next check.'],
+ ru:['Начните с 10 фраз. Проверьте текст каждой записи и запросите проверку. Для разговора нужны две проверки подряд с результатом не ниже 80%.','Запишите ещё несколько фраз для следующей проверки.'],
+ es:['Graba y guarda al menos 10 frases. Puedes hacerlo en varios días. Tu perfil guarda cada ejemplo confirmado. Después solicita el entrenamiento. Podrás hablar cuando la aplicación te entienda bien.','Guarda más ejemplos y vuelve a solicitar el entrenamiento.'],
+ fr:['Enregistrez au moins 10 phrases, sur plusieurs jours si vous voulez. Votre profil conserve chaque exemple confirmé. Demandez ensuite l’entraînement. Vous pourrez parler dès que l’application vous comprendra bien.','Enregistrez plus d’exemples et redemandez l’entraînement.'],
+ de:['Nimm mindestens 10 Sätze auf, gern über mehrere Tage. Dein Profil speichert jedes bestätigte Beispiel. Fordere dann das Training an. Sobald die App dich zuverlässig versteht, kannst du sprechen.','Speichere weitere Beispiele und fordere das Training erneut an.'],
+ pt:['Grave pelo menos 10 frases, ao longo de vários dias se quiser. O seu perfil guarda cada exemplo confirmado. Depois peça o treino. Poderá falar quando a aplicação o compreender bem.','Guarde mais exemplos e volte a pedir o treino.'],
+ it:['Registra almeno 10 frasi, anche in più giorni. Il profilo conserva ogni esempio confermato. Poi richiedi l’addestramento. Potrai parlare quando l’app ti capirà bene.','Salva altri esempi e richiedi di nuovo l’addestramento.'],
+ nl:['Neem minstens 10 zinnen op. Je mag er meerdere dagen over doen. Je profiel bewaart elk bevestigd voorbeeld. Vraag daarna training aan. Je kunt praten zodra de app je goed begrijpt.','Sla meer voorbeelden op en vraag opnieuw training aan.'],
+ zh:['请录制至少10个短句，可以分多天完成。每个确认的示例都会保存在个人资料中。然后申请训练。当应用能可靠地听懂你时，对话功能就会开启。','请保存更多示例后再次申请训练。'],
+ ja:['少なくとも10文を録音してください。何日かに分けても大丈夫です。確認した例はすべてプロフィールに保存されます。その後、学習を依頼します。音声を正確に認識できるようになると会話が使えます。','例を追加して、もう一度学習を依頼してください。'],
+ ko:['최소 10문장을 녹음하세요. 여러 날에 걸쳐 해도 됩니다. 확인한 예시는 모두 프로필에 저장됩니다. 그다음 학습을 요청하세요. 앱이 말을 잘 알아들으면 대화 기능이 열립니다.','예시를 더 저장한 후 다시 학습을 요청하세요.'],
+ no:['Ta opp minst 10 setninger, gjerne over flere dager. Profilen lagrer hvert bekreftede eksempel. Be deretter om trening. Du kan snakke når appen forstår deg godt.','Lagre flere eksempler og be om trening på nytt.'],
+ pl:['Nagraj co najmniej 10 zdań. Możesz to robić przez kilka dni. Profil zachowuje każdy potwierdzony przykład. Potem poproś o trening. Rozmowa będzie dostępna, gdy aplikacja będzie Cię dobrze rozumieć.','Zapisz więcej przykładów i ponownie poproś o trening.'],
+ sv:['Spela in minst 10 meningar, gärna över flera dagar. Din profil sparar varje bekräftat exempel. Begär sedan träning. Du kan prata när appen förstår dig väl.','Spara fler exempel och begär träning igen.'],
+ tr:['En az 10 cümle kaydedin. Birkaç güne yayabilirsiniz. Onayladığınız her örnek profilinizde saklanır. Ardından eğitim isteyin. Uygulama sizi iyi anladığında konuşma açılır.','Daha fazla örnek kaydedip tekrar eğitim isteyin.'],
+ ar:['سجّل 10 جمل على الأقل. يمكنك توزيعها على عدة أيام. يحتفظ ملفك بكل مثال تؤكده. ثم اطلب التدريب. تتاح المحادثة عندما يفهم التطبيق كلامك جيدًا.','احفظ المزيد من الأمثلة ثم اطلب التدريب مجددًا.'],
+ hi:['कम से कम 10 वाक्य रिकॉर्ड करें। आप कई दिनों में यह कर सकते हैं। हर पुष्टि किया हुआ उदाहरण आपकी प्रोफ़ाइल में सहेजा जाता है। फिर प्रशिक्षण का अनुरोध करें। जब ऐप आपकी बात ठीक से समझने लगेगा तो बातचीत उपलब्ध होगी।','कुछ और उदाहरण सहेजें और फिर से प्रशिक्षण का अनुरोध करें।']
 }
 
 export const practiceActions={
@@ -93,8 +93,8 @@ export const adaptive={
 
 // A short welcome for the first visit and a reminder on the practice screen.
 export const welcome={
- en:['Let’s start with one phrase','I’m here to listen at your pace. Save 5 short phrases for your first check. It’s fine to spread them over several days.','I’m here when you’re ready.'],
- ru:['Начнём с одной фразы','Я рядом и готов слушать столько, сколько нужно. Для первой проверки сохраните 5 коротких фраз. Можно по одной в день.','Я рядом. Говорите в своём темпе.'],
+ en:['Let’s start with one phrase','I’m here to listen at your pace. At first the app won’t understand you, and that’s normal: each phrase you save teaches it your voice. After 10 phrases it starts learning. You can spread them over several days.','I’m here when you’re ready.'],
+ ru:['Начнём с одной фразы','Я рядом и готов слушать столько, сколько нужно. Сначала приложение не будет вас понимать, и это нормально: каждая сохранённая фраза учит его вашему голосу. После 10 фраз оно начнёт учиться. Можно по несколько фраз в день.','Я рядом. Говорите в своём темпе.'],
  es:['Un amigo que te escucha sin prisa','Te escucho cuando pulsas Grabar. Podemos practicar todo el tiempo que necesites. Con cada actualización aprendo a entender mejor tu voz para ayudarte a decir lo que te importa.','Estoy aquí cuando quieras.'],
  fr:['Un ami qui prend le temps de vous écouter','Je vous écoute quand vous lancez l’enregistrement. Prenez tout le temps qu’il vous faut. À chaque mise à jour, j’apprends à mieux comprendre votre voix pour vous aider à dire ce qui compte pour vous.','Je suis là, à votre rythme.'],
  de:['Ein Freund, der dir geduldig zuhört','Ich höre dir zu, wenn du die Aufnahme startest. Nimm dir so viel Zeit, wie du brauchst. Mit jedem Update lerne ich deine Stimme besser kennen, damit du sagen kannst, was dir wichtig ist.','Ich bin da, wenn du bereit bist.'],
@@ -123,13 +123,13 @@ export const steps={
  en:[
   'Tap Start recording, read the phrase aloud, then tap Stop.',
   'Check the words and tap Save phrase. Your profile keeps each saved phrase, even if you come back another day.',
-  'After 5 saved phrases the app starts learning your voice by itself. It takes up to an hour. If it needs more phrases, the Your voice card shows how many.',
-  'When the app understands you well enough, Talk opens. Say what you want, check the text, then tap Speak to have it read aloud.'
+  'At first the app won’t understand you, and that’s normal. After 10 saved phrases it starts learning your voice by itself. It takes up to an hour. If it needs more phrases, the Your voice card shows how many.',
+  'When it has learned, Talk opens. Say what you want: the app offers the closest of your saved phrases. Tap one to have it read aloud.'
  ],
  ru:[
   'Нажмите «Начать запись», прочитайте фразу вслух и нажмите «Стоп».',
   'Проверьте текст и нажмите «Сохранить фразу». Все сохранённые фразы останутся в профиле. Можно продолжить в другой день.',
-  'После первых 5 фраз приложение само начнёт учиться понимать ваш голос. Это занимает до часа. Если понадобится больше фраз, карточка «Ваш голос» покажет, сколько осталось.',
-  'После двух успешных проверок подряд откроется «Разговор». Скажите, что хотите, проверьте текст и нажмите «Озвучить».'
+  'Сначала приложение не будет вас понимать, и это нормально. После 10 сохранённых фраз оно само начнёт учиться понимать ваш голос. Это занимает до часа. Если понадобится больше фраз, карточка «Ваш голос» покажет, сколько осталось.',
+  'Когда оно научится, откроется «Разговор». Скажите, что хотите: приложение предложит самые похожие из ваших фраз. Нажмите нужную, и она прозвучит вслух.'
  ]
 }

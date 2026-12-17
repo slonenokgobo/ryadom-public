@@ -163,3 +163,14 @@ summary{padding:14px 0;color:var(--ink);font-size:18px}
 #heardRaw:empty{display:none}
 .offerLine{margin:6px 0 0;font-size:15px;color:#5a5770}
 .offerLine.right{color:#24683a;font-weight:600}
+#journey{list-style:none;margin:4px 0 8px;padding:0;display:grid;gap:4px;font-size:15px;counter-reset:step}
+#journey li{counter-increment:step;display:flex;align-items:center;gap:8px;color:#6d6a84}
+#journey li::before{content:counter(step);flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:#f1f0f6;color:#6d6a84}
+#journey li.done::before{content:'✓';background:#e1f3e6;color:#24683a}
+#journey li.now{color:var(--ink);font-weight:600}
+#journey li.now::before{background:var(--violet);color:white}
+#talkLock{margin:-4px 0 10px;font-size:14px;color:#5a5770;text-align:center}
+.score.collecting{background:var(--lav);border-color:#d9d4fb}
+.score.collecting>p{margin:4px 0 0;line-height:1.45}
+.score.collecting details{margin-top:8px;font-size:14px}
+.score.collecting summary{cursor:pointer;color:#5a5770}
