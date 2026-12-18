@@ -174,3 +174,11 @@ summary{padding:14px 0;color:var(--ink);font-size:18px}
 .score.collecting>p{margin:4px 0 0;line-height:1.45}
 .score.collecting details{margin-top:8px;font-size:14px}
 .score.collecting summary{cursor:pointer;color:#5a5770}
+
+#runs{margin-top:10px;font-size:14px;color:#4a4760}
+#runs summary{cursor:pointer;font-weight:600;color:#5b4bb7}
+#runList{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+#runList li{padding:6px 8px;border-radius:8px;background:#f6f5fb;line-height:1.35}
+#runList li.use{background:#e8f5ec;outline:1px solid #8cc9a0}
+#runList b{font-weight:600}
+#runList .note{color:#6d6a84}

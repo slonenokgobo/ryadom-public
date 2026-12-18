@@ -40,6 +40,7 @@ export function studio(profile,lang,onAccess){
  $('meter').max=minimum
  $('meter').value=0
  $('retry').hidden=$('requestTrain').hidden=true
+ $('runs').hidden=true;$('runs').open=false;$('runList').replaceChildren()
  for(const id of ['sync','saving','progress'])say(id,'')
  const note=c?.[0]||tr('Recordings of saved phrases are encrypted with your key before upload. Only you can listen to them. Netlify stores encrypted voice data and confirmed text. Modal decrypts them, including earlier examples, for training and speech recognition. Delete your profile to erase them.',
  'Записи сохранённых фраз шифруются вашим ключом перед отправкой. Слушать их можете только вы. Netlify хранит зашифрованные данные голоса и подтверждённый текст. Для обучения и распознавания речи Modal расшифровывает эти данные, включая прошлые примеры. Для удаления данных удалите профиль.')
@@ -108,6 +109,38 @@ export function studio(profile,lang,onAccess){
   result:(score,size)=>tr('Last time it understood '+score+' of '+size+' phrases exactly.','В прошлый раз без ошибок понято фраз: '+score+' из '+size+'.')
  }
  say('modelTitle',m.title)
+ // Every run with its date and result, so the owner and the person can see what happened.
+ const when=ms=>new Date(ms).toLocaleString(lang,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+ const pct=(a,b)=>Math.round(100*a/b)+'%'
+ say('runsTitle',tr('Learning history','История обучения'))
+ async function history(){
+  if(!$('runs').open||!active)return
+  let runs
+  try{runs=await api('history')}catch{return}
+  if(!Array.isArray(runs))return
+  if(!active)return
+  $('runList').replaceChildren(...runs.map(r=>{
+   const li=document.createElement('li'),res=r.result
+   if(r.inUse)li.className='use'
+   const head=document.createElement('b')
+   head.textContent=when(r.at)+(res?.at?' → '+when(res.at).split(/,\s*/).pop():'')+(r.inUse?' · '+tr('used in Talk','используется в «Разговоре»'):'')
+   const what=r.check?tr('Checked ordinary recognition on '+r.tested+' phrases','Проверка обычного распознавания (фраз: '+r.tested+')'):
+    tr('Learned from '+r.trained+' phrases'+(r.fromTalk?' ('+r.fromTalk+' from Talk)':'')+', tested on '+r.tested,
+       'Обучение на фразах: '+r.trained+(r.fromTalk?' (из «Разговора»: '+r.fromTalk+')':'')+', проверка на '+r.tested)
+   const out=res?tr('exact '+res.score+' of '+res.size+' ('+pct(res.score,res.size)+')','без ошибок '+res.score+' из '+res.size+' ('+pct(res.score,res.size)+')')+
+     (res.wordScore!=null?tr(' · words ',' · слова ')+res.wordScore+'%':'')+
+     (res.baseline!=null?tr(' · ordinary recognition ',' · обычное распознавание ')+res.baseline+tr(' of 5',' из 5'):'')+
+     (res.warnings?tr(' · negation changed ',' · изменено отрицание ')+res.warnings:'')+
+     (r.status==='passed'?tr(' · passed',' · принято'):''):
+    r.status==='training'?tr('learning now…','идёт обучение…'):r.status==='failed'?tr('failed','ошибка'):tr('no result','нет результата')
+   const note=document.createElement('span')
+   note.className='note'
+   note.textContent=what+' — '
+   li.append(head,document.createElement('br'),note,out)
+   return li
+  }))
+ }
+ $('runs').ontoggle=history
  const broken=()=>['failed','rejected'].includes(stored?.state)
  function indicator(){
   say('upload',practiceActions[lang][1])
@@ -149,6 +182,8 @@ export function studio(profile,lang,onAccess){
    verified=!!ready&&ready===r.ready
    indicator()
    const {report,goal,remaining}=r
+   $('runs').hidden=!r.report&&r.state==='idle'&&!r.usable&&!r.ready
+   history()
    const training=r.state==='training'
    $('meter').max=goal||minimum
    // An indeterminate bar while training: there is no reliable progress to show.
@@ -187,7 +222,7 @@ export function studio(profile,lang,onAccess){
    if(!item)continue
    const bytes=item.encrypted
    if(!enabled())return
-   await api(item.op,{clip:item.clip},bytes)
+   await api(item.op,{clip:item.clip,...item.extra},bytes)
    await queue('delete',k)
   }
  }
@@ -210,10 +245,10 @@ export function studio(profile,lang,onAccess){
    throw e
   }finally{flushing=null}
  }
- async function enqueue(op,clip,bytes){
+ async function enqueue(op,clip,bytes,extra){
   const encrypted=bytes
   localStorage.setItem(id,'outbox')
-  await queue('put',prefix+clip+':'+op,{op,clip,encrypted})
+  await queue('put',prefix+clip+':'+op,{op,clip,encrypted,extra})
  }
  function retry(){
   if(enabled())flush().then(refresh).catch(()=>{})
@@ -277,10 +312,10 @@ export function studio(profile,lang,onAccess){
    })
    saved.then(flush).then(refresh).catch(()=>{})
    return {
-    async label(text){
+    async label(text,source){
      await saved
      if(!enabled())throw Error(unavailable)
-     await enqueue('label',clip,await sealInput(profile.profileId,lang,clip,'label',new TextEncoder().encode(text)))
+     await enqueue('label',clip,await sealInput(profile.profileId,lang,clip,'label',new TextEncoder().encode(text)),source?{source}:undefined)
      await flush()
      await refresh()
     },

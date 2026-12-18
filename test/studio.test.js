@@ -379,3 +379,61 @@ test('recordings are private to their profile and can be played back and deleted
  await purge(store,id)
  assert.equal((await store.list({prefix:id})).blobs.length,0)
 })
+test('Talk uses the best kept model, not the newest, and the history lists every run',async()=>{
+ const {profile,owner,store,id,api}=fixture()
+ const add=async n=>{for(let i=0;i<n;i++)await store.set(id+'/ru/label/'+randomUUID(),'label')}
+ const run=async(matches,wordScore)=>{
+  await api(profile,'request')
+  const [j]=await (await api(owner,'queue')).json()
+  await api(owner,'approve',j)
+  await api(owner,'finish',{...j,matches,wordScore},'weights')
+  return j.job
+ }
+ await add(10)
+ const good=await run(3,58)
+ await add(15)
+ const worse=await run(0,0)
+ const status=await (await api(profile,'status')).json()
+ assert.equal(status.usable,good)
+ const runs=await (await api(profile,'history')).json()
+ assert.deepEqual(runs.map(r=>r.at),[parseInt(worse),parseInt(good)])
+ assert.deepEqual(runs.map(r=>r.inUse),[false,true])
+ assert.equal(runs[1].trained,5)
+ assert.equal(runs[1].tested,5)
+ assert.equal(runs[1].result.score,3)
+ assert.ok(runs[1].result.at>0)
+})
+test('Talk text saved as offered is never used; a tapped Talk phrase trains but never tests',async()=>{
+ const {profile,owner,id,api,store}=fixture()
+ const save=async source=>{
+  const clip=randomUUID()
+  await api(profile,'clip',{clip},envelope())
+  await api(profile,'label',{clip,...(source?{source}:{})},envelope(true))
+  return clip
+ }
+ const practice=[]
+ for(let i=0;i<5;i++)practice.push(await save('practice'))
+ const picked=[]
+ for(let i=0;i<5;i++)picked.push(await save('picked'))
+ const offered=[]
+ for(let i=0;i<3;i++)offered.push(await save('talk'))
+ let status=await (await api(profile,'status')).json()
+ assert.equal(status.count,13)
+ assert.equal(status.remaining,0)
+ await api(profile,'request')
+ const [j]=await (await api(owner,'queue')).json()
+ const m=await (await api(owner,'approve',j)).json()
+ assert.equal(m.clips.length,10)
+ assert.ok(offered.every(k=>!m.clips.includes(k)))
+ assert.ok(m.holdout.every(k=>practice.includes(k)))
+ assert.equal(m.holdout.length,5)
+ await api(owner,'finish',{...j,matches:2},'weights')
+ // Fifteen more are needed, at least five of them checkable by their own text.
+ for(let i=0;i<15;i++)await save('picked')
+ status=await (await api(profile,'status')).json()
+ assert.equal(status.remaining,5)
+ await save()
+ status=await (await api(profile,'status')).json()
+ assert.equal(status.remaining,4)
+ assert.ok(await store.get(id+'/ru/source/talk/'+offered[0]))
+})

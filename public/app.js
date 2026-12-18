@@ -272,11 +272,14 @@ function encouragement({stock,own}){
  return lines.join(' ')
 }
 let sequence=0
+// Where a Talk phrase's text came from: 'talk' as offered, 'picked' after the person tapped or edited it.
+let source='talk'
 function interrupt(){sequence++}
-$('draft').oninput=()=>{interrupt();if(heardBy)showScores()}
+$('draft').oninput=()=>{interrupt();source='picked';if(heardBy)showScores()}
 // Talk: offer the closest saved phrases as big buttons. One tap says it aloud.
 function offer(heard){
  const options=closest(heard,talkPhrases())
+ source='talk'
  $('draft').value=(options[0]||heard).slice(0,240)
  text('offerTitle',options.length?tx(L.offer):tx(L.noOffer))
  $('suggestions').replaceChildren(...options.map(p=>{
@@ -284,6 +287,7 @@ function offer(heard){
   b.textContent=p
   b.onclick=()=>{
    $('draft').value=p
+   source='picked'
    for(const other of $('suggestions').children)other.setAttribute('aria-pressed',String(other===b))
    speak(p)
   }
@@ -304,13 +308,14 @@ function reset(){
  recording=null
  signature=null
  take=null
+ source='talk'
  $('options').hidden=$('learn').hidden=true
  $('message').hidden=practice
  $('draft').value=''
 }
 function choose(s){
  if(practice)mode(true,s)
- else{interrupt();$('draft').value=s;status(t(49))}
+ else{interrupt();$('draft').value=s;source='picked';status(t(49))}
 }
 function mode(isPractice,s=target){
  if(!isPractice&&!session.canTalk())return
@@ -437,7 +442,7 @@ $('learn').onclick=async()=>{
  lock(true)
  status(t(69))
  try{
-  await recording.label(label)
+  await recording.label(label,practice?'practice':source)
   // Every saved recording is kept. The first one stays the reference for later comparisons.
   if(cloud&&saved){
    // Wait briefly for general Whisper so the saved recording keeps its clarity score.

@@ -104,7 +104,7 @@ export async function voice(req,store,profiles,secrets,send){
     const size=details(manifest).evaluationSize
     const score=Number(get('matches'))
     if(!/^\d+$/.test(get('matches'))||score>size)fail(400)
-    const report={score,size}
+    const report={score,size,at:Date.now()}
     for(const [name,max] of [['wordScore',100],['warnings',size],['baseline',5]]){
      if(!args.has(name))continue
      if(!/^\d+$/.test(get(name))||Number(get(name))>max)fail(400)
@@ -157,6 +157,9 @@ export async function voice(req,store,profiles,secrets,send){
    if(!validEnvelope(b,'label')||!await present(input))fail(400)
    const text=Buffer.from(b).toString('base64')
    if(!(await put(label,text)).modified&&await read(label)!==text)fail(409)
+   // Where the text came from, in the key itself so a listing reveals it without extra reads.
+   const source=get('source')
+   if(['practice','picked','talk'].includes(source))await put(p+'source/'+source+'/'+clip,true)
    return json({})
   }
   // Recordings of saved phrases, encrypted in the browser with a key derived from the profile key.
@@ -186,9 +189,13 @@ export async function voice(req,store,profiles,secrets,send){
    }
    return json({})
   }
-  if(!['status','request'].includes(op))fail(403)
+  if(!['status','request','history'].includes(op))fail(403)
   const files=await keys(p)
-  const clips=files.filter(k=>k.startsWith(p+'label/')).map(k=>k.split('/').pop()).sort()
+  const labels=files.filter(k=>k.startsWith(p+'label/')).map(k=>k.split('/').pop()).sort()
+  const from=kind=>new Set(files.filter(k=>k.startsWith(p+'source/'+kind+'/')).map(k=>k.split('/').pop()))
+  // Talk text saved as it was offered, without a tap or an edit, may not be what was said: never train on it.
+  const unchecked=from('talk'),picked=from('picked')
+  const clips=labels.filter(k=>!unchecked.has(k)),testable=k=>!picked.has(k)
   const jobs=files.filter(k=>k.endsWith('/request')).map(k=>k.split('/')[3]).sort().reverse()
   const latest=jobs[0],ready=jobs.find(v=>files.includes(p+'jobs/'+v+'/validated'))
   const last=p+'jobs/'+latest+'/'
@@ -210,20 +217,34 @@ export async function voice(req,store,profiles,secrets,send){
   const report=result?.size?result:null
   const lastBatch=report?previous:prior
   let attempt=completed===ready?null:report
-  const usable=ready||jobs.find(v=>files.includes(p+'jobs/'+v+'/candidate')||files.includes(p+'jobs/'+v+'/adapter'))||null
+  // Talk uses the best model, not the newest: a later run on poor data can do worse than an earlier one.
+  const kept=jobs.filter(v=>files.includes(p+'jobs/'+v+'/candidate')||files.includes(p+'jobs/'+v+'/adapter')).slice(0,8)
+  const rated=await Promise.all(kept.map(async v=>({v,r:await read(p+'jobs/'+v+'/more')})))
+  const rank=({r})=>r?.size?[r.score/r.size,r.wordScore??0]:[-1,-1]
+  const best=rated.reduce((a,b)=>{const x=rank(a),y=rank(b);return y[0]>x[0]||(y[0]===x[0]&&y[1]>x[1])?b:a},rated[0])
+  const usable=ready||best?.v||null
   // Runs from before adapters were kept left nothing for Talk, and a first check of stock Whisper alone
   // (from when it ran at 5 recordings) trained nothing. Train on the recordings already saved instead,
   // so nobody records extra. A training run keeps its adapter, so this cannot repeat.
   const rerun=!usable&&!!attempt&&!previous?.candidate
   if(rerun)attempt=null
-  const {fresh,goal,remaining,confirm}=plan(clips,ready,rerun?null:lastBatch,attempt)
+  const {fresh,goal,remaining,confirm}=plan(clips,ready,rerun?null:lastBatch,attempt,testable)
   if(confirm&&state==='more')state='confirm'
-  if(op==='status')return json({reference:id.slice(0,12),count:clips.length,newCount:fresh.length,
+  if(op==='history')return json(await Promise.all(jobs.slice(0,20).map(async v=>{
+   const d=p+'jobs/'+v+'/',has=f=>files.includes(d+f)
+   const m=await read(d+'request'),r=await read(d+(has('report')?'report':'more'))
+   const holdout=new Set(m?.holdout||[])
+   const status=has('validated')?'passed':has('more')?'done':has('failed')?'failed':state==='training'&&v===latest?'training':'stopped'
+   return {at:parseInt(v,10),status,check:!!m?.evaluateOnly,trained:m?.evaluateOnly?0:(m?.clips||[]).filter(k=>!holdout.has(k)).length,
+    tested:holdout.size,result:r?.size?r:null,finished:r?.at||null,inUse:v===usable,
+    fromTalk:(m?.clips||[]).filter(k=>picked.has(k)).length}
+  })))
+  if(op==='status')return json({reference:id.slice(0,12),count:labels.length,newCount:fresh.length,
    goal,remaining,report:rerun?null:report,confirm,saved:files.filter(k=>k.startsWith(p+'features/')).length,state,ready,usable})
   if(remaining||state==='training')fail(409)
   let manifest=state==='pending'?await read(last+'request'):{
    profile:id,lang,cloud:!!send,job:Math.max(Date.now(),latest?parseInt(latest,10)+1:0)+'-'+hash(fresh.join()).slice(0,16),
-   ...adaptiveRequest(clips,ready,prior,rerun?null:lastBatch,attempt)
+   ...adaptiveRequest(clips,ready,prior,rerun?null:lastBatch,attempt,testable)
   }
   // Reserve one immutable request for this snapshot, including concurrent clicks.
   if(state!=='pending'){
