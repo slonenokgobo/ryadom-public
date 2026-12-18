@@ -45,6 +45,11 @@ const L={
  olderNote:{en:'previous version, a new one is training',ru:'прошлая версия, новая обучается'},
  heard:{en:'Heard:',ru:'Услышал:'},
  nothing:{en:'nothing recognised',ru:'ничего не распознано'},
+ word:{en:'word',ru:'слово'},
+ missKey:{en:'not heard',ru:'не услышано'},
+ subKey:{en:'heard as a different word',ru:'услышано как другое слово'},
+ extraKey:{en:'extra word, not in the phrase',ru:'лишнее слово, его нет во фразе'},
+ subTitle:{en:'In the phrase: «{w}»',ru:'Во фразе: «{w}»'},
  starting:{en:'Listening… The first time takes longer while Whisper loads.',ru:'Слушает… В первый раз дольше: Whisper загружается.'},
  listening:{en:'Listening…',ru:'Слушает…'},
  remote:{en:'Listening… This can take up to a minute.',ru:'Слушает… Это может занять до минуты.'},
@@ -174,10 +179,27 @@ function heardLine(ops){
   const span=document.createElement('span')
   span.className=o.type
   span.textContent=o.type==='miss'?o.word:o.heard
-  if(o.type==='sub')span.title=o.word
+  if(o.type==='sub')span.title=tx(L.subTitle).replace('{w}',()=>o.word)
+  if(o.type==='miss')span.title=tx(L.missKey)
+  if(o.type==='extra')span.title=tx(L.extraKey)
   p.append(span,' ')
  }
- return p
+ // A key for the marks this line uses: a crossed-out word reads as "done" unless it is explained.
+ const shown=ops.some(o=>o.heard)?ops:[]
+ const marks=[['miss',L.missKey],['sub',L.subKey],['extra',L.extraKey]].filter(([type])=>shown.some(o=>o.type===type))
+ if(!marks.length)return p
+ const key=document.createElement('p')
+ key.className='heardKey'
+ marks.forEach(([type,label],i)=>{
+  const sample=document.createElement('span')
+  sample.className=type
+  sample.textContent=tx(L.word)
+  if(i)key.append(' · ')
+  key.append(sample,' '+tx(label))
+ })
+ const both=document.createDocumentFragment()
+ both.append(p,key)
+ return both
 }
 // Phrases Talk can offer: her own saved phrases. Fewer candidates means fewer lookalikes
 // (on one speaker's test recordings: 20 of 60 right with their own 60 phrases, 16 with the 100-phrase practice list added).
