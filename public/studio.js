@@ -2,6 +2,7 @@ import {prepareInput,sealInput} from './secure-input.js'
 import {minimum} from './training.js'
 import {steps,privacyLabels,welcome,adaptive,copy,guide,practiceActions,coaching} from './studio-locales.js'
 import {packs} from './packs.js'
+import {chip,explain} from './explain.js'
 const $=id=>document.getElementById(id)
 const say=(id,s)=>$(id).textContent=s
 let db
@@ -41,6 +42,7 @@ export function studio(profile,lang,onAccess){
  $('meter').value=0
  $('retry').hidden=$('requestTrain').hidden=true
  $('runs').hidden=true;$('runs').open=false;$('runList').replaceChildren()
+ $('lastTest').hidden=true
  for(const id of ['sync','saving','progress'])say(id,'')
  const note=c?.[0]||tr('Recordings of saved phrases are encrypted with your key before upload. Only you can listen to them. Netlify stores encrypted voice data and confirmed text. Modal decrypts them, including earlier examples, for training and speech recognition. Delete your profile to erase them.',
  'Записи сохранённых фраз шифруются вашим ключом перед отправкой. Слушать их можете только вы. Netlify хранит зашифрованные данные голоса и подтверждённый текст. Для обучения и распознавания речи Modal расшифровывает эти данные, включая прошлые примеры. Для удаления данных удалите профиль.')
@@ -106,7 +108,36 @@ export function studio(profile,lang,onAccess){
   allow:tr('Start learning my voice','Начать учиться моему голосу'),
   again:tr('Try again','Попробовать снова'),
   saved:c?.[8]||tr('Saved','Сохранено'),
-  result:(score,size)=>tr('Last time it understood '+score+' of '+size+' phrases exactly.','В прошлый раз без ошибок понято фраз: '+score+' из '+size+'.')
+  result:(score,size)=>tr('Last check: '+score+' of '+size+' phrases understood without a mistake.','Последняя проверка: без ошибок понято фраз: '+score+' из '+size+'.'),
+  savedCount:n=>tr('Phrases saved: '+n,'Сохранено фраз: '+n),
+  savedHelp:n=>[tr('You have saved '+n+' phrases with your voice in this language.','Вы сохранили фраз со своим голосом на этом языке: '+n+'.'),
+   tr('The app learns your voice from them. It starts learning by itself when you have enough, and again after each few new phrases.','Приложение учится по ним. Оно само начинает учиться, когда фраз достаточно, и снова после нескольких новых фраз.')],
+  // What each status badge means, shown when it is tapped.
+  stateHelp:{
+   learning:[tr('The app is learning your voice from the phrases you saved. It takes up to an hour.','Приложение учится понимать ваш голос по сохранённым фразам. Это занимает до часа.'),
+    tr('You don’t need to wait: keep practising or come back later.','Ждать не нужно: можно практиковаться дальше или вернуться позже.')],
+   problem:[tr('The last learning run did not finish. Your phrases are safe.','Последнее обучение не завершилось. Ваши фразы сохранены.'),
+    tr('Tap “Try again” below. If it happens again, tell the people who set up the app for you.','Нажмите «Попробовать снова» ниже. Если ошибка повторится, сообщите тем, кто настроил вам приложение.')],
+   knows:[tr('The app passed its check: it understood at least 4 of every 5 test phrases without a mistake.','Приложение прошло проверку: без ошибок поняло не меньше 4 из каждых 5 проверочных фраз.'),
+    tr('Talk is open. It keeps learning as you save more phrases.','«Разговор» открыт. С новыми фразами оно продолжает учиться.')],
+   talk:[tr('The app has learned from your voice, but it does not understand every word yet.','Приложение уже училось на вашем голосе, но пока понимает не все слова.'),
+    tr('Talk is open: it offers the closest of your saved phrases, and you tap the right one. It learns more as you save more phrases.','«Разговор» открыт: приложение предлагает самые похожие из ваших фраз, а вы нажимаете нужную. С новыми фразами оно учится дальше.')]
+  },
+  checkTitle:tr('The check after learning','Проверка после обучения'),
+  checkHelp:(r)=>[tr('After each learning run the app tests itself on '+r.size+' of your phrases that it did not learn from.','После каждого обучения приложение проверяет себя на ваших фразах, на которых оно не училось: '+r.size+'.'),
+   tr(r.score+' of '+r.size+' were understood without a single mistake.','Без единой ошибки понято: '+r.score+' из '+r.size+'.'),
+   r.wordScore!=null?tr('Counting single words, '+r.wordScore+'% were right.','Если считать отдельные слова, верно '+r.wordScore+'%.'):'',
+   r.warnings?tr('In '+r.warnings+' of them it flipped a “no” (for example “I want” instead of “I don’t want”). That always fails the check.','В '+r.warnings+' из них оно перепутало отрицание (например, «хочу» вместо «не хочу»). Из-за этого проверка не засчитывается.'):'',
+   tr('To pass, at least 4 of every 5 must be understood without a mistake, with no flipped “no”. Until then Talk offers your closest saved phrases to tap.','Чтобы пройти проверку, нужно понять без ошибок не меньше 4 из каждых 5 фраз и не перепутать ни одного отрицания. До этого «Разговор» предлагает самые похожие из ваших фраз.')],
+  runsHelp:[tr('Each row is one time the app learned or checked itself, with the start and end time.','Каждая строка — одно обучение или проверка, со временем начала и конца.'),
+   tr('“Learned from N phrases, tested on M”: it learned from N of your phrases, then tested itself on M others.','«Обучение на фразах: N, проверка на M»: приложение училось на N ваших фразах и проверило себя на M других.'),
+   tr('“M of N phrases without a mistake”: test phrases it understood exactly.','«Без ошибок M из N фраз»: проверочные фразы, понятые дословно.'),
+   tr('“Words right”: share of single words it got right in the test.','«Слов верно»: доля отдельных слов, понятых правильно.'),
+   tr('“Ordinary recognition”: how many test phrases ordinary speech recognition, not trained on your voice, understood exactly. It shows what learning added.','«Обычное распознавание»: сколько проверочных фраз без ошибок поняло распознавание, не обученное на вашем голосе. Так видно, что дало обучение.'),
+   tr('“Flipped no”: a “no” was lost or added, like “I want” instead of “I don’t want”.','«Перепутано отрицание»: пропущено или добавлено «не», например «хочу» вместо «не хочу».'),
+   tr('“Passed”: at least 4 of every 5 without a mistake and no flipped “no”. The green row is the one Talk uses now: the best so far.','«Проверка пройдена»: не меньше 4 из 5 без ошибок и ни одного перепутанного отрицания. Зелёная строка — то, что сейчас использует «Разговор»: лучший результат.'),
+   tr('“From Talk”: phrases you tapped in Talk. They help learning but are never used for the test.','«Из «Разговора»»: фразы, которые вы выбрали в «Разговоре». Они помогают учиться, но для проверки не используются.')],
+  numbers:tr('What do these numbers mean?','Что значат эти числа?')
  }
  say('modelTitle',m.title)
  // Every run with its date and result, so the owner and the person can see what happened.
@@ -119,7 +150,10 @@ export function studio(profile,lang,onAccess){
   try{runs=await api('history')}catch{return}
   if(!Array.isArray(runs))return
   if(!active)return
-  $('runList').replaceChildren(...runs.map(r=>{
+  const key=document.createElement('li')
+  key.className='key'
+  key.append(chip(m.numbers,tr('Learning history','История обучения'),m.runsHelp,'link'))
+  $('runList').replaceChildren(key,...runs.map(r=>{
    const li=document.createElement('li'),res=r.result
    if(r.inUse)li.className='use'
    const head=document.createElement('b')
@@ -127,11 +161,11 @@ export function studio(profile,lang,onAccess){
    const what=r.check?tr('Checked ordinary recognition on '+r.tested+' phrases','Проверка обычного распознавания (фраз: '+r.tested+')'):
     tr('Learned from '+r.trained+' phrases'+(r.fromTalk?' ('+r.fromTalk+' from Talk)':'')+', tested on '+r.tested,
        'Обучение на фразах: '+r.trained+(r.fromTalk?' (из «Разговора»: '+r.fromTalk+')':'')+', проверка на '+r.tested)
-   const out=res?tr('exact '+res.score+' of '+res.size+' ('+pct(res.score,res.size)+')','без ошибок '+res.score+' из '+res.size+' ('+pct(res.score,res.size)+')')+
-     (res.wordScore!=null?tr(' · words ',' · слова ')+res.wordScore+'%':'')+
-     (res.baseline!=null?tr(' · ordinary recognition ',' · обычное распознавание ')+res.baseline+tr(' of 5',' из 5'):'')+
-     (res.warnings?tr(' · negation changed ',' · изменено отрицание ')+res.warnings:'')+
-     (r.status==='passed'?tr(' · passed',' · принято'):''):
+   const out=res?tr(res.score+' of '+res.size+' phrases without a mistake ('+pct(res.score,res.size)+')','без ошибок '+res.score+' из '+res.size+' фраз ('+pct(res.score,res.size)+')')+
+     (res.wordScore!=null?tr(' · words right ',' · слов верно ')+res.wordScore+'%':'')+
+     (res.baseline!=null?tr(' · ordinary recognition: '+res.baseline+' of 5 without a mistake',' · обычное распознавание: '+res.baseline+' из 5 без ошибок'):'')+
+     (res.warnings?tr(' · flipped no: ',' · перепутано отрицание: ')+res.warnings:'')+
+     (r.status==='passed'?tr(' · check passed',' · проверка пройдена'):''):
     r.status==='training'?tr('learning now…','идёт обучение…'):r.status==='failed'?tr('failed','ошибка'):tr('no result','нет результата')
    const note=document.createElement('span')
    note.className='note'
@@ -149,8 +183,10 @@ export function studio(profile,lang,onAccess){
   // Ask only when learning cannot start on its own.
   $('requestTrain').hidden=!canRequest()||(enabled()&&!broken())
   const state=stored?.state,remaining=stored?.remaining,failed=broken()
-  const chip=state==='training'?m.learning:failed?m.problem:verified?m.knows:ready?m.talk:''
-  say('modelState',chip)
+  const kind=state==='training'?'learning':failed?'problem':verified?'knows':ready?'talk':''
+  say('modelState',kind?m[kind]:'')
+  $('modelState').hidden=!kind
+  $('modelState').onclick=()=>explain(m[kind],m.stateHelp[kind])
   $('modelState').className=state==='training'?'busy':failed?'bad':ready?'good':''
   const info=!stored?'':state==='training'?m.running:failed?m.broken:
    !remaining?m.start:verified?m.more(remaining):ready?m.matching(remaining):stored.confirm?m.confirm(remaining):stored.report?m.retry(remaining):m.collect(remaining)
@@ -162,7 +198,7 @@ export function studio(profile,lang,onAccess){
    const li=document.createElement('li')
    li.className=i<step?'done':i===step?'now':''
    if(i===step)li.setAttribute('aria-current','step')
-   li.textContent=label+(i===0&&step===0&&stored?.goal?' · '+m.of(stored.goal-stored.remaining,stored.goal):'')
+   li.textContent=label+(i===0&&step===0&&stored?.goal?' · '+tr('saved ','сохранено ')+m.of(stored.goal-stored.remaining,stored.goal):'')
    return li
   }))
   onAccess(canTalk())
@@ -190,9 +226,17 @@ export function studio(profile,lang,onAccess){
    if(training)$('meter').removeAttribute('value')
    else $('meter').value=goal?goal-remaining:0
    $('meter').hidden=!training&&(!goal||!remaining)
-   const totals=[m.saved+' · '+r.count]
+   const totals=[plain?chip(m.savedCount(r.count),m.savedCount(r.count),m.savedHelp(r.count),'link'):m.saved+' · '+r.count]
    if(remaining&&!training&&!plain)totals.push(left+' · '+remaining)
+   // The bar under the count needs words too: it fills up to the next learning run.
+   if(remaining&&!training&&plain){
+    const done=goal-remaining,first=!r.usable&&!r.ready
+    const label=first?tr('Saved before learning starts: '+done+' of '+goal,'Сохранено до начала обучения: '+done+' из '+goal):tr('New phrases for the next learning: '+done+' of '+goal,'Новых фраз для следующего обучения: '+done+' из '+goal)
+    totals.push(chip(label,label,[tr('The bar below shows how many new phrases you have saved'+(first?'':' since the last learning')+'. When it is full ('+goal+' phrases), the app '+(first?'starts learning':'learns')+' your voice'+(first?'':' again')+' by itself.'+(first?'':' An empty bar means the app has just learned from all your phrases.'),'Полоска под надписью показывает, сколько новых фраз вы сохранили'+(first?'':' после прошлого обучения')+'. Когда она заполнится (фраз: '+goal+'), приложение само '+(first?'начнёт учиться':'снова поучится')+' вашему голосу.'+(first?'':' Пустая полоска значит, что приложение только что поучилось на всех ваших фразах.')),
+     tr('Phrases left: '+remaining+'.','Осталось фраз: '+remaining+'.')],'link'))
+   }
    $('progress').replaceChildren(...totals.map(value=>{
+    if(typeof value!=='string')return value
     const span=document.createElement('span')
     span.textContent=value
     return span
@@ -200,13 +244,15 @@ export function studio(profile,lang,onAccess){
    const lines=[]
    if(report){
     const percent=Math.floor(100*report.score/report.size)
-    lines.push(exact+' · '+report.score+' / '+report.size+' ('+percent+'%)')
-    if(report.wordScore!=null)lines.push(words+' · '+report.wordScore+'%')
-    if(report.warnings)lines.push(tr('Negation changed','Изменено отрицание')+' · '+report.warnings)
+    lines.push(plain?m.result(report.score,report.size)+' ('+percent+'%)':exact+' · '+report.score+' / '+report.size+' ('+percent+'%)')
+    if(report.wordScore!=null)lines.push(plain?tr('Single words right: ','Отдельных слов понято верно: ')+report.wordScore+'%':words+' · '+report.wordScore+'%')
+    if(report.warnings)lines.push(tr('Flipped “no” (like “I want” instead of “I don’t want”): ','Перепутано отрицание («хочу» вместо «не хочу»): ')+report.warnings)
     if(report.stalled)lines.push(stalled)
    }
    say('report',lines.filter(Boolean).join('\n'))
    say('lastTest',report&&!training&&plain?m.result(report.score,report.size):'')
+   $('lastTest').hidden=!(report&&!training&&plain)
+   $('lastTest').onclick=()=>explain(m.checkTitle,m.checkHelp(report))
    clearTimeout(poll)
    if(training)poll=setTimeout(refresh,30000)
    // Start learning by itself, once per saved count, so a failure never loops.

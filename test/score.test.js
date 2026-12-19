@@ -15,7 +15,7 @@ test('aligns heard words with the phrase',()=>{
  assert.deepEqual(align(['a','b','c'],['a','c']).ops.map(o=>o.type),['ok','miss','ok'])
 })
 test('scores the share of words heard correctly',()=>{
- assert.deepEqual(score('I want water.','i want water'),{score:100,exact:true,ops:score('I want water.','i want water').ops})
+ assert.deepEqual(score('I want water.','i want water'),{score:100,exact:true,ops:score('I want water.','i want water').ops,correct:3,total:3,said:3})
  assert.equal(score('I want some water','I want sun water').score,75)
  assert.equal(score('I want water','').score,0)
  assert.equal(score('Yes','no no no no').score,0,'never below zero')
@@ -40,6 +40,7 @@ test('summarises practice progress',()=>{
  assert.equal(s.today,1)
  assert.equal(s.clarity,64)
  assert.equal(s.improvement,40,'last two average 85, first two 45')
+ assert.deepEqual([s.start,s.latest,s.window],[45,85,2],'the change is shown as from → to')
  assert.equal(standing([{history:[take(now,50)]}],now).improvement,null)
 })
 test('compares a new score with earlier recordings of the phrase',()=>{

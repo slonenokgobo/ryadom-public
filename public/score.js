@@ -29,7 +29,8 @@ export function score(expected,heard,lang){
  const ref=words(expected,lang),hyp=words(heard,lang)
  const {errors,ops}=align(ref,hyp)
  const correct=ops.filter(o=>o.type==='ok').length
- return {score:ref.length?Math.round(100*correct/Math.max(ref.length,hyp.length)):0,exact:!!ref.length&&!errors,ops}
+ return {score:ref.length?Math.round(100*correct/Math.max(ref.length,hyp.length)):0,exact:!!ref.length&&!errors,ops,
+  correct,total:Math.max(ref.length,hyp.length),said:ref.length}
 }
 const dayOf=t=>new Date(t).toDateString()
 // Days in a row with at least one saved recording, ending today or yesterday.
@@ -51,7 +52,9 @@ export function standing(rows,now=Date.now()){
  return {
   streak:streak(takes.map(h=>h.date),now),
   today:takes.filter(h=>dayOf(h.date)===dayOf(now)).length,
-  clarity:mean(scored.slice(-10)),
+  clarity:mean(scored.slice(-10)),recent:Math.min(10,scored.length),
+  // The first and latest recordings that the change compares, so it can be shown as "from → to".
+  window:window>=2?window:null,start:window>=2?mean(scored.slice(0,window)):null,latest:window>=2?mean(scored.slice(-window)):null,
   improvement:window>=2?mean(scored.slice(-window))-mean(scored.slice(0,window)):null
  }
 }

@@ -9,6 +9,7 @@ import {features,microphone} from './sound.js'
 import {measure,trim,wav,difference,change} from './history.js'
 import {score,standing,compare,closest} from './score.js'
 import {hear} from './listen.js'
+import {chip,explain} from './explain.js'
 const $=id=>document.getElementById(id)
 const text=(id,value)=>$(id).textContent=value
 const status=v=>text('status',v)
@@ -19,6 +20,8 @@ let cloud,rows=[],practice=true,target=phrases[0],signature,take,finish,timer,bu
 const tx=o=>o[lang]||o.en
 const L={
  history:{en:'History',ru:'История'},
+ recordings:{en:'Recordings: {n}',ru:'Записей: {n}'},
+ savedOn:{en:'Last saved {d}',ru:'Последний раз сохранено {d}'},
  past:{en:'Earlier recordings',ru:'Прошлые записи'},
  again:{en:'Record this phrase again',ru:'Записать фразу ещё раз'},
  play:{en:'Play',ru:'Слушать'},
@@ -26,10 +29,34 @@ const L={
  loading:{en:'Loading recording…',ru:'Загружаю запись…'},
  unplayable:{en:'Could not play this recording.',ru:'Не удалось воспроизвести запись.'},
  since:{en:'Latest compared with the first recording',ru:'Последняя запись по сравнению с первой'},
- speech:{en:'Speaking time',ru:'Длительность речи'},
+ speech:{en:'Speech',ru:'Речь'},
  pauses:{en:'Pauses',ru:'Паузы'},
  level:{en:'Loudness',ru:'Громкость'},
- diff:{en:'Sound difference (0 = same as first)',ru:'Отличие звучания (0 = как в первой)'},
+ diff:{en:'Difference in sound',ru:'Отличие звучания'},
+ longer:{en:'Speech {n}% longer',ru:'Речь дольше на {n}%'},
+ shorter:{en:'Speech {n}% shorter',ru:'Речь короче на {n}%'},
+ sameLength:{en:'Speech as long as in the first',ru:'Речь такой же длины, как в первой'},
+ speechHelp:{en:['How long the speech itself lasted, without the silence before and after: {a} s in the first recording, {b} s in the latest.','Longer usually means slower speech or longer pauses.'],
+  ru:['Сколько длилась сама речь, без тишины до и после: {a} с в первой записи, {b} с в последней.','Дольше обычно значит, что речь медленнее или паузы длиннее.']},
+ pauseLine:{en:'Pauses: {a}% → {b}% of the time',ru:'Паузы: {a}% → {b}% времени'},
+ pauseHelp:{en:['How much of the speech is silence between words (pauses of 0.2 s or longer): {a}% in the first recording, {b}% in the latest.'],
+  ru:['Какую часть речи занимает тишина между словами (паузы от 0,2 с): {a}% в первой записи, {b}% в последней.']},
+ louder:{en:'{n} dB louder',ru:'Громче на {n} дБ'},
+ softer:{en:'{n} dB quieter',ru:'Тише на {n} дБ'},
+ sameLevel:{en:'Same loudness as in the first',ru:'Громкость как в первой'},
+ levelHelp:{en:['How loud the voice is in the recording, in decibels (dB), compared with the first recording.','6 dB is about twice as loud or half as loud. Holding the phone closer or farther changes it a lot.'],
+  ru:['Насколько громко звучит голос в записи, в децибелах (дБ), по сравнению с первой записью.','6 дБ — примерно вдвое громче или тише. Если держать телефон ближе или дальше, число сильно меняется.']},
+ diffLine:{en:'Difference in sound: {n}',ru:'Отличие звучания: {n}'},
+ diffHelp:{en:['How different the latest recording sounds from the first one of this phrase. 0 means they sound the same; a bigger number means more different.','There is no good or bad value: compare it across recordings. The voice, the microphone and the room all change it.'],
+  ru:['Насколько последняя запись звучит иначе, чем первая запись этой фразы. 0 — звучат одинаково, чем больше число, тем больше разница.','Хорошего или плохого значения нет: сравнивайте между записями. На число влияют голос, микрофон и помещение.']},
+ trendLine:{en:'{name}: {a}% → {b}% of words',ru:'{name}: {a}% → {b}% слов'},
+ trendStock:{en:['Share of the words in this phrase that ordinary recognition got right: {a}% in the first scored recording, {b}% in the latest.','Ordinary recognition was never trained on your voice. This is not a grade of your speech.'],
+  ru:['Доля слов этой фразы, которые обычное распознавание поняло правильно: {a}% в первой оценённой записи, {b}% в последней.','Обычное распознавание не обучено на вашем голосе. Это не оценка вашей речи.']},
+ trendOwn:{en:['Share of the words in this phrase that your model got right: {a}% in the first scored recording, {b}% in the latest.','Your model is trained on the phrases you saved, so it usually improves as you save more.'],
+  ru:['Доля слов этой фразы, которые ваша модель поняла правильно: {a}% в первой оценённой записи, {b}% в последней.','Ваша модель обучена на сохранённых вами фразах, поэтому с новыми фразами она обычно понимает лучше.']},
+ numbers:{en:'What do these numbers mean?',ru:'Что значат эти числа?'},
+ numbersHelp:{en:['Each recording shows what ordinary recognition and your model understood (share of words right), what was heard, how long the speech lasted in seconds (s), how much of it was pauses, how loud it was in decibels (dB), and how different it sounds from the first recording (0 = the same).','Tap a line above the list for more about it.'],
+  ru:['У каждой записи: сколько слов правильно поняли обычное распознавание и ваша модель, что было услышано, сколько длилась речь в секундах (с), какую часть заняли паузы, громкость в децибелах (дБ) и насколько звучание отличается от первой записи (0 — так же).','Нажмите строку над списком, чтобы узнать о ней подробнее.']},
  only:{en:'This is the first recording. Record the phrase again on another day to compare.',ru:'Это первая запись. Запишите фразу ещё раз в другой день, чтобы сравнить.'},
  slower:{en:'Speech is slower than in the first recording.',ru:'Речь медленнее, чем в первой записи.'},
  faster:{en:'Speech is faster than in the first recording.',ru:'Речь быстрее, чем в первой записи.'},
@@ -38,8 +65,9 @@ const L={
  steady:{en:'No large change from the first recording.',ru:'Заметных изменений по сравнению с первой записью нет.'},
  caveat:{en:'The microphone, the room and the distance also change these numbers. Record the same way each time and look at the trend across several recordings, not at one.',ru:'Микрофон, помещение и расстояние тоже влияют на эти числа. Записывайте одинаково и смотрите на изменения за несколько записей, а не по одной.'},
  seconds:{en:'s',ru:'с'},
- general:{en:'General Whisper',ru:'Обычный Whisper'},
- generalNote:{en:'on this device, not trained on your voice',ru:'на этом устройстве, не обучен на вашем голосе'},
+ db:{en:'dB',ru:'дБ'},
+ general:{en:'Ordinary recognition',ru:'Обычное распознавание'},
+ generalNote:{en:'not trained on your voice',ru:'не обучено на вашем голосе'},
  own:{en:'Your model',ru:'Ваша модель'},
  ownNote:{en:'trained on your recordings',ru:'обучена на ваших записях'},
  olderNote:{en:'previous version, a new one is training',ru:'прошлая версия, новая обучается'},
@@ -61,21 +89,37 @@ const L={
  noOffer:{en:'No close phrase found. Type the message or try again.',ru:'Похожих фраз не нашлось. Напишите текст или попробуйте ещё раз.'},
  askTraining:{en:'Not ready yet. The app starts learning your voice by itself, and its score appears here.',ru:'Пока не готово. Приложение само начнёт учиться вашему голосу, и оценка появится здесь.'},
  firstTraining:{en:'The app is learning your voice. This score appears here when it is done.',ru:'Приложение учится понимать ваш голос. Оценка появится здесь, когда обучение закончится.'},
- newBest:{en:'New best for this phrase: {n}!',ru:'Новый рекорд для этой фразы: {n}!'},
- best:{en:'Best for this phrase: {n}.',ru:'Лучший результат для этой фразы: {n}.'},
- firstScore:{en:'First score for this phrase. Record it again another day to see your progress.',ru:'Первая оценка для этой фразы. Запишите её снова в другой день, чтобы увидеть прогресс.'},
- sinceFirst:{en:'{n} since the first recording.',ru:'{n} с первой записи.'},
- gain:{en:'Your model understands you {n} points better than general Whisper.',ru:'Ваша модель понимает вас на {n} п. лучше обычного Whisper.'},
+ newBest:{en:'Ordinary recognition: {n}% of words, your best for this phrase!',ru:'Обычное распознавание: {n}% слов, ваш лучший результат для этой фразы!'},
+ best:{en:'Your best for this phrase so far: {n}% of words.',ru:'Ваш лучший результат для этой фразы: {n}% слов.'},
+ firstScore:{en:'First recording of this phrase. Record it again another day to compare.',ru:'Первая запись этой фразы. Запишите её снова в другой день, чтобы сравнить.'},
+ sinceFirst:{en:'First recording: {a}%, this one: {b}%.',ru:'В первой записи: {a}%, сейчас: {b}%.'},
+ gain:{en:'Your model understood {a}% of the words, ordinary recognition {b}%.',ru:'Ваша модель поняла {a}% слов, обычное распознавание — {b}%.'},
  perfect:{en:'Every word understood!',ru:'Поняты все слова!'},
- streak:{en:'🔥 {n} days in a row',ru:'🔥 {n} дн. подряд'},
- today:{en:'Today: {n}',ru:'Сегодня: {n}'},
- clarity:{en:'Clarity {n}',ru:'Понятность {n}'},
- improved:{en:'{n} since you started',ru:'{n} с начала'},
- clarityHelp:{en:'Clarity: share of words general Whisper understood, average of your last 10 saved recordings.',ru:'Понятность: доля слов, которые понял обычный Whisper, в среднем за последние 10 сохранённых записей.'},
- scoreTrend:{en:'Clarity (general Whisper)',ru:'Понятность (обычный Whisper)'},
+ streak:{en:'🔥 {n} days in a row',ru:'🔥 Дней подряд: {n}'},
+ streakHelp:{en:['Days in a row with at least one saved phrase: {n}.','Skip a day and it starts again from 1. It is only there to cheer you on: rest whenever you need to.'],
+  ru:['Столько дней подряд вы сохраняли хотя бы одну фразу: {n}.','Если пропустить день, счёт начнётся заново. Это только для поддержки: отдыхайте, когда нужно.']},
+ today:{en:'Saved today: {n}',ru:'Сохранено сегодня: {n}'},
+ todayHelp:{en:['Phrases you saved today: {n}.','Each saved phrase helps the app learn your voice. There is no daily target.'],
+  ru:['Фраз, сохранённых сегодня: {n}.','Каждая сохранённая фраза помогает приложению выучить ваш голос. Дневной нормы нет.']},
+ clarity:{en:'Ordinary recognition: {n}% of words',ru:'Обычное распознавание: {n}% слов'},
+ clarityChange:{en:'Ordinary recognition: {a}% → {b}%',ru:'Обычное распознавание: {a}% → {b}%'},
+ clarityTitle:{en:'Ordinary recognition',ru:'Обычное распознавание'},
+ clarityNow:{en:'In your last {k} saved recordings, ordinary speech recognition got {n} words right out of every 100.',ru:'В ваших последних сохранённых записях ({k}) обычное распознавание речи правильно поняло {n} слов из каждых 100.'},
+ clarityFrom:{en:'Your first {k} recordings: {a} of every 100 words. Your latest {k}: {b} of every 100.',ru:'В первых записях ({k}): {a} слов из каждых 100. В последних ({k}): {b} из 100.'},
+ clarityWhat:{en:'Ordinary recognition is the speech recognition everyone gets. It was never trained on your voice. This number is not a grade of your speech: it shows how hard your voice is for ordinary recognition, and that is why the app learns your voice.',
+  ru:'Обычное распознавание — это то, что есть у всех. Оно не обучено на вашем голосе. Это число — не оценка вашей речи: оно показывает, насколько вашему голосу трудно с обычным распознаванием. Поэтому приложение и учится понимать именно вас.'},
+ clarityNoise:{en:'The microphone, the room, the distance and the phrases you chose change this number too.',ru:'На это число влияют и микрофон, помещение, расстояние до телефона и выбранные фразы.'},
+ scoreTrend:{en:'Ordinary recognition',ru:'Обычное распознавание'},
+ cardTitle:{en:'{name}: {n}% of words',ru:'{name}: {n}% слов'},
+ cardWords:{en:'{c} of {t} words',ru:'{c} из {t} слов'},
+ cardCount:{en:'It got {c} of the {t} words right.',ru:'Правильно понято слов: {c} из {t}.'},
+ cardExtra:{en:'It also heard words you did not say, so it is scored out of the {t} words it heard.',ru:'Оно услышало и лишние слова, поэтому оценка считается из {t} услышанных слов.'},
+ cardStock:{en:'Ordinary recognition is the speech recognition everyone gets. It was never trained on your voice.',ru:'Обычное распознавание — то, что есть у всех. Оно не обучено на вашем голосе.'},
+ cardOwn:{en:'Your model is the app trained on the phrases you saved. In Talk it does not need every word: it offers the closest of your saved phrases, and you tap the right one.',ru:'Ваша модель — это приложение, обученное на сохранённых вами фразах. В «Разговоре» ему не нужны все слова: оно предлагает самые похожие из ваших фраз, а вы нажимаете нужную.'},
+ cardOffer:{en:'The line «In Talk it would offer» shows which of your phrases it would put first. ✓ means it is the right one.',ru:'Строка «В «Разговоре» оно предложит» показывает, какую из ваших фраз оно поставит первой. ✓ значит, что это правильная фраза.'},
+ cardMarks:{en:'Under the number, words are marked: crossed out — not heard; highlighted — heard as another word, or heard but not in the phrase.',ru:'Под числом слова отмечены: зачёркнуто — не услышано; выделено — услышано как другое слово или лишнее слово.'},
  ownTrend:{en:'Your model',ru:'Ваша модель'},
  scoring:{en:'Scoring the recording…',ru:'Оцениваю запись…'},
- points:{en:'pts',ru:'п.'},
  collecting:{en:'Collecting your voice',ru:'Собираем ваш голос'},
  collectNote:{en:'At first the app won’t understand you, and that’s normal. Save this phrase to teach it your voice. Phrases left before it starts learning by itself: {n}.',ru:'Сначала приложение не будет вас понимать, и это нормально. Сохраните эту фразу, чтобы научить его вашему голосу. Ещё фраз: {n}, и оно само начнёт учиться.'},
  collectReady:{en:'At first the app won’t understand you, and that’s normal. Save this phrase: you have enough, and the app starts learning your voice by itself.',ru:'Сначала приложение не будет вас понимать, и это нормально. Сохраните эту фразу: фраз уже достаточно, и приложение само начнёт учиться вашему голосу.'},
@@ -90,7 +134,6 @@ const L={
 const collecting=()=>!!cloud&&!!session&&!session.canTalk()
 const find=s=>rows.find(r=>norm(r.text)===norm(s))
 const fill=(o,n)=>tx(o).replace('{n}',n)
-const plus=n=>(n>0?'+':n<0?'−':'±')+Math.abs(n)
 function button(label,fn){
  const b=document.createElement('button')
  b.textContent=label;b.onclick=fn
@@ -145,15 +188,21 @@ function refresh(){
  scoreboard()
 }
 // Practice progress: streak, recordings today, average clarity and the change since the start.
+const lines=(o,values)=>[].concat(tx(o)).map(line=>line.replace(/\{(\w+)\}/g,(m,k)=>values[k]??m))
+// Every badge is a button: a tap explains it in plain words.
 function scoreboard(){
  const s=standing(rows),parts=[]
- if(s.streak>1)parts.push(fill(L.streak,s.streak))
- if(s.today)parts.push(fill(L.today,s.today))
- // Clarity is general Whisper's score: before the first model it only says what ordinary recognition misses.
- if(s.clarity!=null&&!collecting())parts.push(fill(L.clarity,s.clarity))
- if(s.improvement&&!collecting())parts.push(fill(L.improved,plus(s.improvement)))
- $('scoreboard').replaceChildren(...parts.map(p=>{const span=document.createElement('span');span.textContent=p;return span}))
- $('scoreboard').title=s.clarity!=null?tx(L.clarityHelp):''
+ if(s.streak>1)parts.push(chip(fill(L.streak,s.streak),fill(L.streak,s.streak),lines(L.streakHelp,{n:s.streak})))
+ if(s.today)parts.push(chip(fill(L.today,s.today),fill(L.today,s.today),lines(L.todayHelp,{n:s.today})))
+ // Ordinary recognition's score: before the first model it only says what ordinary recognition misses.
+ if(s.clarity!=null&&!collecting()){
+  const change=s.improvement!=null
+  const label=change?lines(L.clarityChange,{a:s.start,b:s.latest})[0]:fill(L.clarity,s.clarity)
+  parts.push(chip(label,tx(L.clarityTitle),[
+   change?lines(L.clarityFrom,{k:s.window,a:s.start,b:s.latest})[0]:lines(L.clarityNow,{k:s.recent,n:s.clarity})[0],
+   tx(L.clarityWhat),tx(L.clarityNoise)]))
+ }
+ $('scoreboard').replaceChildren(...parts)
  $('scoreboard').hidden=!cloud||!practice||!parts.length
 }
 // What each model heard for the latest recording, scored against the phrase in the text box.
@@ -205,15 +254,20 @@ function heardLine(ops){
 // (on one speaker's test recordings: 20 of 60 right with their own 60 phrases, 16 with the 100-phrase practice list added).
 // Until she has 20 saved phrases, the practice list for this language fills in.
 const talkPhrases=()=>rows.length>=20?rows.map(r=>r.text):[...rows.map(r=>r.text),...phrases]
-function card(name,note,result){
+function card(name,note,result,own){
  const box=document.createElement('article')
  box.className='score'
  const head=document.createElement('header'),h=document.createElement('h3'),small=document.createElement('small')
  h.textContent=name;small.textContent=note;h.append(small);head.append(h);box.append(head)
  if(result.value!=null){
-  const b=document.createElement('b')
-  b.textContent=result.value
-  if(result.value<50)b.className='low'
+  const {correct,total,said}=result
+  const b=chip(result.value+'%',lines(L.cardTitle,{name,n:result.value})[0],[
+   lines(L.cardCount,{c:correct,t:total})[0],total>said?lines(L.cardExtra,{t:total})[0]:'',
+   tx(own?L.cardOwn:L.cardStock),own?tx(L.cardOffer):'',tx(L.cardMarks)],'chip value'+(result.value<50?' low':''))
+  const count=document.createElement('small')
+  count.className='count'
+  count.textContent=lines(L.cardWords,{c:correct,t:total})[0]
+  b.append(count)
   head.append(b)
   const meter=document.createElement('div'),bar=document.createElement('i')
   meter.className='meter';meter.setAttribute('aria-hidden','true');bar.style.width=result.value+'%'
@@ -239,7 +293,7 @@ function scored(){
   const r=heardBy?.[key]
   if(r&&!r.pending&&!r.failed&&r.text!=null){
    const s=score(phrase,r.text,lang)
-   out[key]={value:s.score,ops:s.ops,text:r.text}
+   out[key]={value:s.score,ops:s.ops,text:r.text,correct:s.correct,total:s.total,said:s.said}
    // Show what Talk would offer, so progress is visible before exact transcripts are.
    if(key==='own'){out.own.offer=closest(r.text,talkPhrases(),1)[0];out.own.right=!!out.own.offer&&score(phrase,out.own.offer,lang).exact}
   }
@@ -257,7 +311,7 @@ function showScores(){
   const note=own.older?tx(L.olderNote):tx(L.ownNote)
   const message=!own.absent?wait(own,true):['pending','training'].includes(own.state)?tx(L.firstTraining):
    own.remaining?fill(L.notYet,own.remaining):tx(L.askTraining)
-  cards.push(card(tx(L.own),note,values.own||{message}))
+  cards.push(card(tx(L.own),note,values.own||{message},true))
  }
  const cheer=document.createElement('p')
  cheer.id='cheer'
@@ -281,17 +335,17 @@ function showCollecting(stock,waiting,own){
 }
 function encouragement({stock,own}){
  if(!stock)return ''
- const lines=[]
+ const out=[]
  const past=find($('draft').value.trim()||target)?.history
  const c=compare(past,stock.value)
- if(stock.value===100)lines.push(tx(L.perfect))
- if(c.first)lines.push(tx(L.firstScore))
+ if(stock.value===100)out.push(tx(L.perfect))
+ if(c.first)out.push(tx(L.firstScore))
  else{
-  lines.push(c.record?fill(L.newBest,stock.value):fill(L.best,c.best))
-  if(c.since)lines.push(fill(L.sinceFirst,plus(c.since)))
+  out.push(c.record?fill(L.newBest,stock.value):fill(L.best,c.best))
+  if(c.since)out.push(lines(L.sinceFirst,{a:stock.value-c.since,b:stock.value})[0])
  }
- if(own&&own.value>stock.value)lines.push(fill(L.gain,own.value-stock.value))
- return lines.join(' ')
+ if(own&&own.value>stock.value)out.push(lines(L.gain,{a:own.value,b:stock.value})[0])
+ return out.join(' ')
 }
 let sequence=0
 // Where a Talk phrase's text came from: 'talk' as offered, 'picked' after the person tapped or edited it.
@@ -511,10 +565,12 @@ function library(){
   const row=find(s)
   if(row){
    const meta=document.createElement('small')
-   meta.textContent=t(73)+' '+row.samples.length+' · '+new Date(row.date).toLocaleDateString(lang)
+   // "Examples: 3" counted stored sound fingerprints, which means nothing to people: show when it was saved.
+   const day=new Date(row.date).toLocaleDateString(lang)
+   meta.textContent=['en','ru'].includes(lang)?tx(L.savedOn).replace('{d}',day):t(73)+' '+row.samples.length+' · '+day
    select.append(meta)
    if(row.history?.length){
-    const past=button(tx(L.history)+' · '+row.history.length,()=>{$('library').close();showHistory(row)})
+    const past=button(fill(L.recordings,row.history.length),()=>{$('library').close();showHistory(row)})
     past.className='takes'
     div.append(past)
    }
@@ -536,24 +592,31 @@ function library(){
 }
 let player,shown
 const heard=new Map()
-const signed=(n,unit)=>(n>0?'+':n<0?'−':'±')+Math.abs(n)+' '+unit
 const when=d=>new Date(d).toLocaleString(lang,{dateStyle:'medium',timeStyle:'short'})
+// The trend lines of one phrase, each a button that explains itself.
 function summary(list){
  if(list.length<2)return [tx(L.only)]
- const first=list.at(-1),d=change(first,list[0])
+ const first=list.at(-1),latest=list[0],d=change(first,latest)
  const notes=[]
  if(d.speech>=15)notes.push(tx(L.slower))
  if(d.speech<=-15)notes.push(tx(L.faster))
  if(d.pause>=10)notes.push(tx(L.morePauses))
  if(d.level<=-6)notes.push(tx(L.quieter))
  const trend=[]
- for(const [key,label] of [['stock',L.scoreTrend],['own',L.ownTrend]]){
+ for(const [key,label,help] of [['stock',L.scoreTrend,L.trendStock],['own',L.ownTrend,L.trendOwn]]){
   const values=list.filter(h=>Number.isFinite(h[key]))
-  if(values.length>1)trend.push(tx(label)+': '+values.at(-1)[key]+' → '+values[0][key]+' ('+plus(values[0][key]-values.at(-1)[key])+')')
+  if(values.length<2)continue
+  const v={name:tx(label),a:values.at(-1)[key],b:values[0][key]}
+  trend.push(chip(lines(L.trendLine,v)[0],tx(label),lines(help,v),'line'))
  }
+ const speech=d.speech>0?fill(L.longer,d.speech):d.speech<0?fill(L.shorter,-d.speech):tx(L.sameLength)
+ const level=d.level>0?fill(L.louder,d.level):d.level<0?fill(L.softer,-d.level):tx(L.sameLevel)
+ const pause={a:first.pause,b:latest.pause}
  return [...trend,tx(L.since)+' ('+when(first.date)+'):',
-  tx(L.speech)+' '+signed(d.speech,'%'),tx(L.pauses)+' '+signed(d.pause,tx(L.points)),
-  tx(L.level)+' '+signed(d.level,'dB'),tx(L.diff)+' '+d.diff,
+  chip(speech,tx(L.speech),lines(L.speechHelp,{a:first.speech,b:latest.speech}),'line'),
+  chip(lines(L.pauseLine,pause)[0],tx(L.pauses),lines(L.pauseHelp,pause),'line'),
+  chip(level,tx(L.level),tx(L.levelHelp),'line'),
+  chip(fill(L.diffLine,d.diff),tx(L.diff),tx(L.diffHelp),'line'),
   ...(notes.length?notes:[tx(L.steady)])]
 }
 async function play(id){
@@ -574,18 +637,19 @@ function showHistory(row){
  text('again',tx(L.again))
  text('caveat',tx(L.caveat))
  $('trend').replaceChildren(...summary(list).map(line=>{
+  if(typeof line!=='string')return line
   const span=document.createElement('span')
   span.textContent=line
   return span
- }))
+ }),...list.length?[chip(tx(L.numbers),tx(L.numbers),tx(L.numbersHelp),'link')]:[])
  $('takes').replaceChildren(...list.map((h,i)=>{
   const li=document.createElement('li')
   const b=button(tx(L.play)+' · '+when(h.date),()=>play(h.id))
   const meta=document.createElement('small')
   meta.textContent=[i===list.length-1?tx(L.first):'',
-   Number.isFinite(h.stock)?tx(L.general)+' '+h.stock:'',Number.isFinite(h.own)?tx(L.own)+' '+h.own:'',
-   h.stockText!=null?tx(L.heard)+' «'+h.stockText+'»':'',h.speech+' '+tx(L.seconds),tx(L.pauses)+' '+h.pause+'%',
-   h.level+' dB',tx(L.diff).split(' (')[0]+' '+h.diff].filter(Boolean).join(' · ')
+   Number.isFinite(h.stock)?tx(L.general)+' '+h.stock+'%':'',Number.isFinite(h.own)?tx(L.own)+' '+h.own+'%':'',
+   h.stockText!=null?tx(L.heard)+' «'+h.stockText+'»':'',tx(L.speech)+' '+h.speech+' '+tx(L.seconds),tx(L.pauses)+' '+h.pause+'%',
+   tx(L.level)+' '+h.level+' '+tx(L.db),tx(L.diff)+' '+h.diff].filter(Boolean).join(' · ')
   b.append(meta)
   li.append(b)
   return li

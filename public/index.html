@@ -18,12 +18,12 @@
 <button id="openProfile">Sign in with key</button>
 </div>
 <div id="studioControls" class="model" hidden>
-<div class="bar"><h2 id="modelTitle"></h2><span id="modelState"></span></div>
+<div class="bar"><h2 id="modelTitle"></h2><button id="modelState" type="button" aria-haspopup="dialog" hidden></button></div>
 <ol id="journey" hidden></ol>
 <div id="progress" role="status"></div>
 <progress id="meter" aria-labelledby="progress"></progress>
 <p id="studioInfo" role="status"></p>
-<p id="lastTest"></p>
+<button id="lastTest" type="button" class="link" aria-haspopup="dialog" hidden></button>
 <button id="requestTrain"></button>
 <div id="sync" role="status"></div><button hidden id="retry"></button>
 <details id="runs" hidden><summary id="runsTitle"></summary><ol id="runList"></ol></details>
@@ -132,10 +132,12 @@
 <button id="custom" hidden>Use my text</button>
 <div id="results"></div></dialog>
 <dialog id="archive" aria-labelledby="historyTitle"><section class="bar"><h2 id="historyTitle" dir="auto"></h2><button data-close>Close</button></section>
-<p id="trend" role="status"></p>
+<div id="trend" role="status"></div>
 <p><small id="caveat"></small></p>
 <button id="again" class="main"></button>
 <ol id="takes"></ol>
 <p role="status" id="historyStatus"></p></dialog>
+<dialog id="explain" aria-labelledby="explainTitle"><section class="bar"><h2 id="explainTitle"></h2><button data-close>Close</button></section>
+<div id="explainText"></div></dialog>
 <script type="module" src="/app.js"></script>
 </body></html>
