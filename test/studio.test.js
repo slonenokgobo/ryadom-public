@@ -398,6 +398,12 @@ test('Talk uses the best kept model, not the newest, and the history lists every
  assert.equal(runs[1].tested,5)
  assert.equal(runs[1].result.score,3)
  assert.ok(runs[1].result.at>0)
+ // The strongest adapter is now ninth by date.
+ for(let i=0;i<7;i++){
+  await add(15)
+  await run(0,0)
+ }
+ assert.equal((await (await api(profile,'status')).json()).usable,good)
 })
 test('Talk text saved as offered is never used; a tapped Talk phrase trains but never tests',async()=>{
  const {profile,owner,id,api,store}=fixture()
@@ -477,4 +483,24 @@ test('runs from the Whisper era are ignored, so the next run learns from every s
  assert.equal((await (await api(profile,'request')).json()).state,'pending')
  const jobs=(await store.list({prefix:id+'/ru/jobs/'})).blobs.map(b=>b.key.split('/')[3])
  assert.ok(jobs.some(j=>j!==old&&parseInt(j,10)>=gigaamSince))
+})
+
+test('an interrupted Talk save cannot expose unchecked text to a training request',async()=>{
+ const {profile,store,id,api}=fixture()
+ const clip=randomUUID()
+ await api(profile,'clip',{clip},envelope())
+ for(let i=0;i<9;i++)await store.set(id+'/ru/label/'+randomUUID(),'label')
+ const write=store.setJSON
+ store.setJSON=async(key,...args)=>{
+  if(key===id+'/ru/source/talk/'+clip)throw Error('interrupted write')
+  return write(key,...args)
+ }
+ const args={clip,source:'talk'},label=envelope(true)
+ await api(profile,'label',args,label,503)
+ await api(profile,'request',{},null,409)
+ store.setJSON=write
+ await api(profile,'label',args,label)
+ const status=await (await api(profile,'status')).json()
+ assert.equal(status.count,10)
+ assert.equal(status.remaining,1)
 })
