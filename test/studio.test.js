@@ -1,9 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
-import {purge,voice} from '../netlify/lib/voice.mjs'
-import {welcome,adaptive,copy,guide,coaching,practiceActions} from '../public/studio-locales.js'
-import {packs} from '../public/packs.js'
+import {purge,voice,gigaamSince} from '../netlify/lib/voice.mjs'
+import {welcome,adaptive,coaching,practiceActions} from '../public/studio-locales.js'
 const digest=t=>createHash('sha256').update(t).digest('hex')
 function envelope(label=false,value=1){
  const bytes=new Uint8Array(label?436:960452)
@@ -56,17 +55,13 @@ test('clips require a profile and explicit labels. Upload retries are idempotent
  await api(profile,'label',c,envelope(true))
  await api(profile,'label',c,envelope(true,2),409)
  assert.equal((await (await api(profile,'status')).json()).saved,1)
- for(const lang of Object.keys(packs)){
-  const r=await (await api(profile,'status',{lang})).json()
-  assert.equal(r.count,lang==='ru'?1:0)
-  assert.equal(adaptive[lang].length,6)
-  assert.equal(welcome[lang].length,3)
-  assert.ok(welcome[lang].every(s=>s.trim()))
-  assert.equal(coaching[lang].length,5)
-  assert.equal(practiceActions[lang].length,2)
-  assert.ok(guide[lang][0].includes('10')&&guide[lang][1])
-  if(!['ru','en'].includes(lang))assert.equal(copy[lang].split('|').length,10)
- }
+ // Russian only: other languages are refused.
+ for(const lang of ['en','fr'])await api(profile,'status',{lang},null,400)
+ assert.equal(adaptive.ru.length,6)
+ assert.equal(welcome.ru.length,3)
+ assert.ok(welcome.ru.every(s=>s.trim()))
+ assert.equal(coaching.ru.length,5)
+ assert.equal(practiceActions.ru.length,2)
 })
 test('approval is owner-only, bound to the reviewed snapshot, and needed before publishing and testing',async()=>{
  const {store,profile,other,owner,worker,api,id}=fixture()
@@ -369,9 +364,10 @@ test('recordings are private to their profile and can be played back and deleted
  assert(await store.getMetadata(id+'/ru/recordings/'+c.clip))
  const r=await api(profile,'play',c)
  assert.deepEqual(Buffer.from(await r.arrayBuffer()),bytes)
- await api(profile,'play',{...c,lang:'en'},null,404)
+ await api(profile,'play',{...c,lang:'en'},null,400)
  await api(other,'play',c,null,404)
- for(const role of [owner,worker])assert.notEqual((await api(role,'play',{...c,profile:id},null,400)).status,200)
+ await api(owner,'play',{...c,profile:id},null,400)
+ await api(worker,'play',{...c,profile:id},null,403)
  assert.equal((await (await api(profile,'status')).json()).count,0)
  await api(profile,'forget',c)
  await api(profile,'play',c,null,404)
@@ -436,4 +432,49 @@ test('Talk text saved as offered is never used; a tapped Talk phrase trains but 
  status=await (await api(profile,'status')).json()
  assert.equal(status.remaining,4)
  assert.ok(await store.get(id+'/ru/source/talk/'+offered[0]))
+})
+
+test('clips carry GigaAM features of any length up to 30 seconds, or Whisper features saved before the switch',async()=>{
+ const {profile,api}=fixture()
+ const sized=n=>{const b=new Uint8Array(n);b.set(new TextEncoder().encode('RYADOM02'));return b}
+ for(const frames of [1,500,3000])await api(profile,'clip',{clip:randomUUID()},sized(456+256*frames))
+ for(const bad of [456,456+256*3001,456+256*10+1,960451])await api(profile,'clip',{clip:randomUUID()},sized(bad),400)
+})
+test('every take gets ordinary recognition, even before a personal model exists',async()=>{
+ const sent=[]
+ const {profile,other,worker,api,id}=fixture(async ticket=>sent.push(ticket))
+ const c={clip:randomUUID()},w={...c,profile:id}
+ await api(profile,'test',{...c,consent:'modal-v1'},null,409)
+ await api(profile,'clip',c,envelope())
+ await api(profile,'test',c,null,409)
+ await api(profile,'test',{...c,consent:'modal-v1'})
+ assert.equal(sent.length,1)
+ // The worker can read the input and post the answer; nobody else can, and no model is offered.
+ for(const role of [profile,other])await api(role,'input',c,null,403)
+ await api(worker,'model',w,null,403)
+ await api(worker,'input',w)
+ await api(worker,'result',w,'not base64!',400)
+ await api(worker,'result',w,'U0VBTEVE')
+ await api(worker,'result',w,'U0VBTEVE',403)
+ assert.deepEqual(await (await api(profile,'result',c)).json(),{text:'U0VBTEVE'})
+ // A finished clip is not sent again.
+ await api(profile,'test',{...c,consent:'modal-v1'})
+ assert.equal(sent.length,1)
+})
+test('runs from the Whisper era are ignored, so the next run learns from every saved phrase',async()=>{
+ const {profile,store,id,api}=fixture()
+ const old='1797000000000-'+'a'.repeat(16)
+ const clips=Array.from({length:12},()=>randomUUID())
+ for(const clip of clips)await store.set(id+'/ru/label/'+clip,'example')
+ await store.setJSON(id+'/ru/jobs/'+old+'/request',{profile:id,lang:'ru',job:old,clips,evaluationSize:5})
+ await store.set(id+'/ru/jobs/'+old+'/validated','whisper adapter')
+ await store.setJSON(id+'/ru/next/first',{profile:id,lang:'ru',job:old,clips})
+ const status=await (await api(profile,'status')).json()
+ assert.equal(status.ready,undefined)
+ assert.equal(status.usable,null)
+ assert.equal(status.remaining,0)
+ await api(profile,'test',{clip:randomUUID(),job:old},null,409)
+ assert.equal((await (await api(profile,'request')).json()).state,'pending')
+ const jobs=(await store.list({prefix:id+'/ru/jobs/'})).blobs.map(b=>b.key.split('/')[3])
+ assert.ok(jobs.some(j=>j!==old&&parseInt(j,10)>=gigaamSince))
 })

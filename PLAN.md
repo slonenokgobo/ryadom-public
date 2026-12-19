@@ -10,6 +10,8 @@ The pilot saves confirmed examples across sessions. A first check is available a
 
 In the December 2026 Russian benchmark, Whisper Tiny matched **1 of 12 held-out phrases** exactly after training on 48 recordings for five passes. The Modal CPU job used about $0.021 in compute, including an interrupted attempt. This small, single-speaker experiment gives us a baseline. It cannot predict how well Ryadom will work for another speaker or in a later session.
 
+**Update, December 2026.** On the same speaker's 60 recordings (5-fold), GigaAM v4 CTC with a rank-4 personal adapter picked the right saved phrase for 47 of 60 (Whisper Tiny trained: 20; stock GigaAM: 30). The app now uses GigaAM v4 and is Russian only.
+
 ## 1. Find a recognition approach that works
 
 **Weeks 1–2.** Compare multilingual Whisper Tiny, Base, Small and Large v3 Turbo. Evaluate personalized phrase matching separately for familiar expressions, where choosing from a known set may help.

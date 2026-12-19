@@ -12,6 +12,7 @@
 
 ## Setup and tests
 
-- `npm ci`, then `npm run setup` downloads the stock Whisper Tiny and browser runtime files into `public/` and checks them against `scripts/SHA256SUMS`. They are ignored by git.
+- `npm ci`, then `npm run setup` writes an empty `public/training-key.js` if there is none. The browser downloads no model: GigaAM v4 runs on Modal (`worker/`).
 - `node --test`: frontend logic and the Netlify functions.
-- `python -B -m unittest discover -s worker`: the Modal worker. Needs `cryptography` and `requests`.
+- `python -B -m unittest discover -s worker`: the Modal worker. Needs `cryptography`, `requests` and `numpy`.
+- The app is Russian only. Speech recognition and training use GigaAM v4 CTC (`worker/ryadom.py`); the worker deploys separately with the Modal CLI (README, Deployment).

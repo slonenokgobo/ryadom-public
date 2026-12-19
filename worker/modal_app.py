@@ -5,15 +5,18 @@ import modal
 
 app = modal.App("ryadom-voice")
 here = Path(__file__).resolve().parent
-checkpoint = Path(os.getenv("WHISPER_TINY", Path.home()/"Downloads/voice-60-tiny/tiny"))
+# GigaAM v4 CTC checkpoint, as the gigaam package downloads and checks it: ~/.cache/gigaam/v4_ctc.ckpt.
+checkpoint = Path(os.getenv("GIGAAM_CKPT", Path.home()/".cache/gigaam/v4_ctc.ckpt"))
+gigaam = "gigaam @ git+https://github.com/salute-developers/GigaAM.git@323ca6982c2238f9a7dd728e769dce09e1bcb908"
 base = modal.Image.debian_slim(python_version="3.12").pip_install("requests==2.32.5")
 gateway = base.pip_install("fastapi[standard]==0.118.0")
 cpu_mode = os.getenv("RYADOM_COMPUTE")=="cpu"
-resources = {"cpu":4,"memory":6144} if cpu_mode else {"gpu":"T4"}
-compute = (base.pip_install("torch==2.8.0", "numpy==2.2.6", "transformers==4.55.4",
-                        "peft==0.17.1", "cryptography==46.0.7", "safetensors==0.8.0")
-       .env({"WHISPER_TINY":"/model", "HF_HUB_OFFLINE":"1", "TOKENIZERS_PARALLELISM":"false"})
-       .add_local_dir(checkpoint, "/model", copy=True, ignore=lambda p: p.suffix not in {".json",".txt",".safetensors"})
+resources = {"cpu":4,"memory":8192} if cpu_mode else {"gpu":"T4"}
+compute = (base.apt_install("git")
+       .pip_install("torch==2.8.0", "torchaudio==2.8.0", "numpy==2.2.6", "cryptography==46.0.7", "safetensors==0.8.0", gigaam)
+       .env({"GIGAAM_DIR":"/gigaam"})
+       .add_local_file(checkpoint, "/gigaam/v4_ctc.ckpt", copy=True)
+       .add_local_file(here/"voice_features.py","/root/voice_features.py")
        .add_local_file(here/"feature_keys.py","/root/feature_keys.py")
        .add_local_file(here/"evaluation.py","/root/evaluation.py")
        .add_local_file(here/"ryadom.py","/root/ryadom.py"))
@@ -33,8 +36,9 @@ def train(item):
         ryadom.call("trainer","fail",item)
         raise
 
-@app.function(image=compute, **resources, secrets=[worker,crypto], timeout=150,
-              max_containers=3, scaledown_window=30)
+# Practice sends every take here, so recognition runs on CPU and stays warm for five minutes.
+@app.function(image=compute, cpu=4, memory=8192, secrets=[worker,crypto], timeout=150,
+              max_containers=3, scaledown_window=300)
 def recognize(item):
     import ryadom
     try:
@@ -63,10 +67,14 @@ def dispatch(payload: dict):
     (recognize if "clip" in item else train).spawn(item)
     return {"accepted":True}
 
-@app.function(image=compute, **resources, timeout=180, secrets=[crypto], scaledown_window=2)
+@app.function(image=compute, **resources, timeout=300, secrets=[crypto], scaledown_window=2)
 def check():
-    import torch, ryadom, hashlib
+    import torch, ryadom, hashlib, numpy as np
     from cryptography.hazmat.primitives import serialization
-    model,_=ryadom.load("en")
+    model=ryadom.adapt(ryadom.load())
+    restored=ryadom.save_adapter(model)
+    ryadom.restore_adapter(model,restored)
+    silence=torch.full((64,200),float(np.log(1e-9)))
     key=ryadom.private_key().public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
-    return str(model.device),torch.cuda.get_device_name() if torch.cuda.is_available() else "CPU",hashlib.sha256(key).hexdigest()
+    return (str(next(model.parameters()).device),torch.cuda.get_device_name() if torch.cuda.is_available() else "CPU",
+            hashlib.sha256(key).hexdigest(),len(restored),repr(ryadom.recognize(model,silence)))

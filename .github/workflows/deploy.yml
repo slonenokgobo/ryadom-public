@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: pip install cryptography requests
+      - run: pip install cryptography requests numpy
       - run: python -B -m unittest discover -s worker
 
   deploy:
@@ -48,15 +48,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Stock Whisper Tiny and the browser runtime (about 65 MB), checked against scripts/SHA256SUMS.
-      - uses: actions/cache@v4
-        with:
-          path: |
-            public/model
-            public/transformers.min.js
-            public/ort-wasm-simd-threaded.jsep.mjs
-            public/ort-wasm-simd-threaded.jsep.wasm
-          key: browser-assets-${{ hashFiles('scripts/SHA256SUMS') }}
       - run: npm run setup
       - name: Deploy to Netlify
         run: |

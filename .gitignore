@@ -27,6 +27,3 @@ data/
 recordings/
 checkpoints/
 adapters/
-public/model/
-public/transformers.min.js
-public/ort-wasm*

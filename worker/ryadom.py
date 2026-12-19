@@ -1,16 +1,23 @@
-"""Shared Whisper training and recognition for Modal and local development."""
-import base64, json, os, sys, time, tempfile
+"""Shared GigaAM v4 training and recognition for Modal and local development. Russian only."""
+import base64, json, os, re, sys, time
 from pathlib import Path
 import requests
 from evaluation import split, metrics
 from feature_keys import private_key, unseal, context, AESGCM
+import voice_features
 
 HOME = Path.home()
-BASE = Path(os.getenv('WHISPER_TINY', HOME/'Downloads/voice-60-tiny/tiny'))
+# GigaAM v4 CTC (MIT licence, Sber). The checkpoint is v4_ctc.ckpt from the gigaam package cache.
+BASE = Path(os.getenv('GIGAAM_DIR', HOME/'.cache/gigaam'))
+MODEL = 'v4_ctc'
 URL = os.getenv('RYADOM_URL','https://ryadom-voice-pilot.netlify.app')+'/api/voice'
 KEYS = Path(os.getenv('RYADOM_KEYS', HOME/'.config/ryadom'))
-os.environ.update(HF_HUB_OFFLINE='1',TOKENIZERS_PARALLELISM='false')
 http = requests.Session()
+# The personal adapter: rank-4 LoRA on every linear layer of the encoder blocks, plus both CTC heads.
+# On one speaker's 60 recordings (5-fold, trained on clips converted from Whisper features, tested on
+# GigaAM features) it picked the right saved phrase for 47 of 60; stock GigaAM 30; trained Whisper Tiny 20.
+# Its weights are about 3 MB in float16, small enough for one Netlify request.
+RANK, SCALE, EPOCHS, BATCH = 4, 2.0, 10, 4
 
 def call(role, op, item=None, body=None, raw=False):
     params = {k:v for k,v in (item or {}).items() if k in ('profile','lang','job','clip','matches','wordScore','warnings','baseline')}
@@ -21,38 +28,89 @@ def call(role, op, item=None, body=None, raw=False):
         raise RuntimeError(f'{op} failed (HTTP {r.status_code})')
     return r.content if raw else r.json()
 
-def load(lang):
+def device():
     import torch
-    from transformers import WhisperProcessor, WhisperForConditionalGeneration
+    return 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'
+
+def load():
+    import torch, gigaam
     torch.set_num_threads(4)
     torch.manual_seed(42)
-    device='cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'
-    processor=WhisperProcessor.from_pretrained(BASE)
-    processor.tokenizer.set_prefix_tokens(language=lang,task='transcribe',predict_timestamps=False)
-    model=WhisperForConditionalGeneration.from_pretrained(BASE,attn_implementation='sdpa').to(device)
-    model.generation_config.forced_decoder_ids=None
-    return model,processor
+    # oneDNN fails on some CPUs for this model; plain kernels are fast enough here.
+    torch.backends.mkldnn.enabled=False
+    m=gigaam.load_model(MODEL,fp16_encoder=False,device='cpu',download_root=str(BASE))
+    return m.to(device()).eval()
+
+def adapt(m):
+    """Freeze GigaAM and add the trainable adapter in place. Returns the model."""
+    import torch
+    class LoRA(torch.nn.Module):
+        def __init__(self, base):
+            super().__init__()
+            self.base=base
+            self.a=torch.nn.Parameter(torch.randn(RANK,base.in_features,device=base.weight.device)*.01)
+            self.b=torch.nn.Parameter(torch.zeros(base.out_features,RANK,device=base.weight.device))
+        def forward(self, x):
+            return self.base(x)+(x@self.a.T@self.b.T)*SCALE
+    for p in m.parameters():
+        p.requires_grad=False
+    for name,module in list(m.named_modules()):
+        for child_name,child in list(module.named_children()):
+            if isinstance(child,torch.nn.Linear) and f'{name}.{child_name}'.startswith('encoder.encoder.encoders.'):
+                setattr(module,child_name,LoRA(child))
+    for name,p in m.named_parameters():
+        p.requires_grad=name.startswith('heads.') or name.endswith(('.a','.b'))
+    return m
+
+def trainable(m):
+    return {k:p for k,p in m.named_parameters() if p.requires_grad}
+
+def save_adapter(m):
+    from safetensors.torch import save
+    return save({k:p.detach().half().cpu().contiguous() for k,p in trainable(m).items()})
+
+def restore_adapter(m, weights):
+    import torch
+    from safetensors.torch import load as load_weights
+    state=load_weights(weights)
+    expected=trainable(m)
+    if set(state)!=set(expected):
+        raise ValueError('Adapter does not match the model')
+    with torch.no_grad():
+        for k,v in state.items():
+            expected[k].copy_(v.float())
 
 def features(blob,item,key):
-    import numpy as np
     import torch
     data=unseal(blob,item,'clip',key)
-    x=np.frombuffer(data[32:],dtype='<f4').copy().reshape(1,80,3000)
-    if not np.isfinite(x).all() or np.abs(x).max()>100:
-        raise ValueError('Invalid feature data')
-    return torch.from_numpy(x),data[:32]
+    return torch.from_numpy(voice_features.read(data[32:])),data[:32]
 
-def restore_adapter(m,weights):
-    from peft import set_peft_model_state_dict
-    from safetensors.torch import load as load_weights
-    result=set_peft_model_state_dict(m,load_weights(weights))
-    assert not result.unexpected_keys and not any('lora_' in k for k in result.missing_keys)
+def targets(m,text):
+    """CTC targets for both heads: the e2e head writes punctuation and case, the raw head does not."""
+    raw=re.sub(r'\s+',' ',re.sub(r"[^\w\s']",' ',text.lower().replace('ё','е'))).strip()
+    out={}
+    for head,s in (('e2e',text),('raw',raw)):
+        index={c:i for i,c in enumerate(m.decodings[head].tokenizer.vocab)}
+        out[head]=[index[c] for c in s if c in index]
+    return out
+
+def batch(xs):
+    import torch
+    lengths=torch.tensor([x.shape[1] for x in xs])
+    padded=torch.nn.utils.rnn.pad_sequence([x.T for x in xs],batch_first=True).transpose(1,2)
+    return padded,lengths
+
+def recognize(m,x):
+    import torch
+    with torch.inference_mode():
+        features,lengths=batch([x])
+        encoded,encoded_lengths=m.encoder(features.to(next(m.parameters()).device),lengths.to(next(m.parameters()).device))
+        return m._decode(encoded,encoded_lengths,None)['e2e'][0][0].strip()[:500]
 
 def train(item,manifest):
     import torch, random
-    from peft import get_peft_model,LoraConfig
-    model,proc=load(item['lang'])
-    m=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,lora_dropout=.05,target_modules=['q_proj','v_proj']))
+    import torch.nn.functional as F
+    m=adapt(load())
     if manifest.get('base'):
         restore_adapter(m,call('worker','base',item,raw=True))
     key=private_key()
@@ -76,53 +134,60 @@ def train(item,manifest):
     assert len(held_out)==size
     def evaluate(indices):
         m.eval()
-        return metrics(((labels[i],recognize(m,proc,feats[i],item['lang'])) for i in indices),item['lang'])
+        return metrics(((labels[i],recognize(m,feats[i])) for i in indices),item['lang'])
     report={}
     if training:
         if manifest.get('screen') and len(training)>=5:
             report['baseline']=evaluate(training[:5])['matches']
-        x=torch.cat([feats[i] for i in training])
-        y=proc.tokenizer([labels[i] for i in training],padding=True,truncation=True,max_length=400,return_tensors='pt')
-        target=y.input_ids.masked_fill(y.attention_mask.eq(0),-100)[:,1:]
-        opt=torch.optim.AdamW([p for p in m.parameters() if p.requires_grad],lr=.00005 if manifest.get('base') else .0002)
-        order=list(range(len(training)))
+        goals={i:targets(m,labels[i]) for i in training}
+        params=trainable(m)
+        heads=[p for k,p in params.items() if k.startswith('heads.')]
+        adapter=[p for k,p in params.items() if not k.startswith('heads.')]
+        # A continued run starts from the last adapter and moves more gently.
+        rate=.25 if manifest.get('base') else 1
+        opt=torch.optim.AdamW([{'params':adapter,'lr':1e-3*rate},{'params':heads,'lr':1e-4*rate}],weight_decay=.01)
+        order=list(training)
         rng=random.Random(42)
-        m.train()
-        for epoch in range(5):
+        dev=next(m.parameters()).device
+        for epoch in range(EPOCHS):
+            m.train()
             rng.shuffle(order)
-            for start in range(0,len(order),4):
-                idx=order[start:start+4]
+            for start in range(0,len(order),BATCH):
+                idx=order[start:start+BATCH]
+                x,lengths=batch([feats[i] for i in idx])
+                encoded,encoded_lengths=m.encoder(x.to(dev),lengths.to(dev))
+                loss=0
+                for head,module in m.heads.items():
+                    log_probs=module(encoded).float()
+                    ys=[torch.tensor(goals[i][head]) for i in idx]
+                    loss=loss+F.ctc_loss(log_probs.transpose(0,1).cpu(),torch.cat(ys),encoded_lengths.cpu(),
+                                         torch.tensor([len(y) for y in ys]),blank=len(m.decodings[head].tokenizer),zero_infinity=True)
                 opt.zero_grad(set_to_none=True)
-                loss=m(input_features=x[idx].to(m.device),labels=target[idx].to(m.device),use_cache=False).loss
                 loss.backward()
-                torch.nn.utils.clip_grad_norm_(m.parameters(),1,error_if_nonfinite=True)
+                torch.nn.utils.clip_grad_norm_(heads+adapter,1,error_if_nonfinite=True)
                 opt.step()
-            print('Epoch',epoch+1,'of 5',flush=True)
+            print('Epoch',epoch+1,'of',EPOCHS,flush=True)
     report.update(evaluate(held_out))
     print('Evaluation',report,'of',len(held_out),flush=True)
-    with tempfile.TemporaryDirectory() as d:
-        m.save_pretrained(d)
-        return call('trainer' if os.getenv('RYADOM_TRAINER') else 'owner','finish',dict(item,**report),(Path(d)/'adapter_model.safetensors').read_bytes())['ready']
+    return call('trainer' if os.getenv('RYADOM_TRAINER') else 'owner','finish',dict(item,**report),save_adapter(m))['ready']
 
-def recognize(m,proc,x,lang):
-    import torch
-    with torch.no_grad():
-        ids=m.generate(x.to(m.device),attention_mask=torch.ones_like(x[:,0,:],device=m.device,dtype=torch.long),
-                       language=lang,task='transcribe',
-                       do_sample=False,num_beams=1,max_new_tokens=90)
-    return proc.batch_decode(ids.cpu(),skip_special_tokens=True)[0].strip()[:500]
+# Recognition keeps both models in memory while the container is warm: practice sends every take.
+_models={}
 
 def transcribe(item):
-    from peft import get_peft_model,LoraConfig
-    weights=call('worker','model',item,raw=True)
+    """Ordinary GigaAM always; the person's own model too when the item names a job."""
     x,reply=features(call('worker','input',item,raw=True),item,private_key())
-    model,proc=load(item['lang'])
-    m=get_peft_model(model,LoraConfig(r=8,lora_alpha=16,target_modules=['q_proj','v_proj']))
-    restore_adapter(m,weights)
-    m.eval()
-    text=recognize(m,proc,x,item['lang'])
+    if 'stock' not in _models:
+        _models['stock']=load()
+    out={'stock':recognize(_models['stock'],x)}
+    if item.get('job'):
+        if 'own' not in _models:
+            _models['own']=adapt(load())
+        restore_adapter(_models['own'],call('worker','model',item,raw=True))
+        out['own']=recognize(_models['own'].eval(),x)
     iv=os.urandom(12)
-    return base64.b64encode(iv+AESGCM(reply).encrypt(iv,text.encode(),context(item,'result'))).decode()
+    text=json.dumps(out,ensure_ascii=False).encode()
+    return base64.b64encode(iv+AESGCM(reply).encrypt(iv,text,context(item,'result'))).decode()
 
 def serve():
     print('Personal transcription online. Keep this window open. Ctrl+C to stop.',flush=True)
@@ -150,7 +215,7 @@ def review():
     choice=input('Select request number or press Return to exit: ')
     if not choice.isdigit() or not 1<=int(choice)<=len(jobs): return
     item=jobs[int(choice)-1]
-    action=input('Type APPROVE to run Whisper Tiny locally for 5 epochs, REJECT to decline, or Return to cancel: ')
+    action=input(f'Type APPROVE to train GigaAM locally for {EPOCHS} epochs, REJECT to decline, or Return to cancel: ')
     if action=='REJECT':
         call('owner','reject',item)
     elif action=='APPROVE':

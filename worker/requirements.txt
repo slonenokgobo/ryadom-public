@@ -1,8 +1,8 @@
 cryptography==46.0.7
+gigaam @ git+https://github.com/salute-developers/GigaAM.git@323ca6982c2238f9a7dd728e769dce09e1bcb908
 keyring==25.7.0
 numpy==2.2.6
-peft==0.17.1
 requests==2.34.2
 safetensors==0.8.0
 torch==2.8.0
-transformers==4.55.4
+torchaudio==2.8.0

@@ -1,4 +1,5 @@
 import {trainingKey} from './training-key.js'
+import {logMel} from './features.js'
 const encoder=new TextEncoder()
 const recipient=crypto.subtle.importKey('spki',Uint8Array.from(atob(trainingKey),c=>c.charCodeAt(0)),
  {name:'RSA-OAEP',hash:'SHA-256'},false,['wrapKey'])
@@ -13,27 +14,17 @@ export async function sealInput(profile,lang,clip,kind,data){
  return new Blob(['RYADOM02',wrapped,iv,cipher]).arrayBuffer()
 }
 
-let extractor
-async function start(){
- const {WhisperFeatureExtractor,env}=await import('./transformers.min.js')
- env.allowRemoteModels=false
- env.backends.onnx.wasm.wasmPaths=location.origin+'/'
- env.backends.onnx.wasm.numThreads=1
- const res=await fetch('/model/preprocessor_config.json')
- if(!res.ok)throw Error('Missing feature configuration')
- return new WhisperFeatureExtractor(await res.json())
-}
-
+// GigaAM features, computed here. Modal recognises and learns from them; no audio leaves the device.
 export async function prepareInput(profile,lang,clip,samples){
- extractor??=start()
- const {input_features}=await (await extractor)(samples)
- const mel=input_features.data
- if(mel.length!==240000||!(mel instanceof Float32Array))throw Error('Invalid input')
+ const {data:mel,frames}=logMel(samples)
+ if(!frames)throw Error('Invalid input')
  const response=crypto.getRandomValues(new Uint8Array(32))
  const key=await crypto.subtle.importKey('raw',response,'AES-GCM',false,['decrypt'])
- const payload=new Uint8Array(32+mel.byteLength)
+ // Reply key, then a marker that tells the worker these are GigaAM features, then 64 x frames floats.
+ const payload=new Uint8Array(36+mel.byteLength)
  payload.set(response)
- payload.set(new Uint8Array(mel.buffer,mel.byteOffset,mel.byteLength),32)
+ payload.set(encoder.encode('GA64'),32)
+ payload.set(new Uint8Array(mel.buffer,mel.byteOffset,mel.byteLength),36)
  response.fill(0)
  mel.fill(0)
  try{

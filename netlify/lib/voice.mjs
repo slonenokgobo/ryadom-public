@@ -11,7 +11,14 @@ const fail=status=>{throw json({error:status},status)}
 const eligible=m=>m.clips.length>=(m.adaptive?(m.screen?minimum:5):m.base?updateMinimum:100)
 const details=m=>({...m,evaluationSize:m.evaluationSize??Math.ceil(m.clips.length/5)})
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
-const languages='ru en es fr de pt it nl zh ja ko no pl sv tr ar hi'.split(' ')
+// Russian only. Recognition and learning use GigaAM v4 on Modal.
+const languages=['ru']
+// Runs before the switch from Whisper trained Whisper adapters, which GigaAM cannot load. They are
+// ignored, so the next run learns from every saved phrase, converted on Modal: nobody records again.
+export const gigaamSince=1797707657000
+const current=job=>parseInt(job,10)>=gigaamSince
+// A rank-4 GigaAM adapter is about 3.2 MB; Netlify functions accept 6 MB.
+const adapterLimit=5000000
 const list=async(s,prefix)=>(await s.list({prefix})).blobs.map(b=>b.key)
 export async function purge(store,id){
  for(const prefix of [id+'/', 'review/'+id+'/', 'cloud-review/'+id+'/', 'listen/'+id+'/']){
@@ -66,6 +73,20 @@ export async function voice(req,store,profiles,secrets,send){
   const info={profile:id,lang,job}
   const jobOk=/^\d{13}-[a-f0-9]{16}$/.test(job)
   const clipOk=uuid.test(clip)
+  // Ordinary GigaAM, before or beside a personal model: the queued entry names no job.
+  if(worker&&!job&&clipOk){
+   const entry=await read(listen)
+   if(!entry||entry.job)fail(403)
+   if(op==='input')return bytes(input)
+   if(op==='result'){
+    const text=(await req.text()).trim()
+    if(text.length>4096||!/^[a-zA-Z0-9+/=]*$/.test(text))fail(400)
+    await put(p+'result/'+clip,{text})
+    await store.delete(listen)
+    return json({})
+   }
+   fail(403)
+  }
   if(owner||worker||trainer){
    if(!jobOk)fail(400)
    const manifest=await read(j+'request')
@@ -113,16 +134,16 @@ export async function voice(req,store,profiles,secrets,send){
     report.passed=score>=requiredMatches(size)&&!report.warnings
     if(manifest.previousScore!=null&&!report.passed)report.stalled=score/size<=manifest.previousScore
     if(manifest.adaptive&&report.passed&&!manifest.candidate){
-     const weights=await body(2000000)
+     const weights=await body(adapterLimit)
      await store.set(j+'candidate',weights,{onlyIfNew:true})
     }
     if(!report.passed||(manifest.adaptive&&!manifest.candidate)){
      // Keep a trained adapter that did not pass: Talk can still use it to pick the closest saved phrase.
-     if(!report.passed&&!manifest.evaluateOnly)await store.set(j+'adapter',await body(2000000),{onlyIfNew:true})
+     if(!report.passed&&!manifest.evaluateOnly)await store.set(j+'adapter',await body(adapterLimit),{onlyIfNew:true})
      if(!(await put(j+'more',report)).modified)fail(409)
      return json({ready:false})
     }
-    const weights=manifest.candidate?await store.get(p+'jobs/'+manifest.candidate+'/candidate',{type:'arrayBuffer'}):await body(2000000)
+    const weights=manifest.candidate?await store.get(p+'jobs/'+manifest.candidate+'/candidate',{type:'arrayBuffer'}):await body(adapterLimit)
     if(!weights)fail(409)
     await put(j+'report',report)
     if(!(await store.set(j+'validated',weights,{onlyIfNew:true})).modified)fail(409)
@@ -178,10 +199,11 @@ export async function voice(req,store,profiles,secrets,send){
   if(op==='play'&&clipOk)return await bytes(recording)
   if(op==='forget'&&clipOk){await store.delete(recording);return json({})}
   if(op==='result'&&clipOk)return json(await read(p+'result/'+clip)||{pending:true})
-  if(op==='test'&&clipOk&&jobOk){
-   if(!await usableFile(j)||!await present(input))fail(409)
+  // Every take is recognised by ordinary GigaAM, and by the person's own model when a job is named.
+  if(op==='test'&&clipOk&&(jobOk||!job)){
+   if(job&&(!current(job)||!await usableFile(j))||!await present(input))fail(409)
    if(!await present(p+'result/'+clip)){
-    const item={...info,clip}
+    const item=job?{...info,clip}:{profile:id,lang,clip}
     if((await put(listen,item)).modified&&send){
      try{await dispatch(store,item,send)}
      catch{await store.delete(listen);fail(503)}
@@ -196,7 +218,7 @@ export async function voice(req,store,profiles,secrets,send){
   // Talk text saved as it was offered, without a tap or an edit, may not be what was said: never train on it.
   const unchecked=from('talk'),picked=from('picked')
   const clips=labels.filter(k=>!unchecked.has(k)),testable=k=>!picked.has(k)
-  const jobs=files.filter(k=>k.endsWith('/request')).map(k=>k.split('/')[3]).sort().reverse()
+  const jobs=files.filter(k=>k.endsWith('/request')).map(k=>k.split('/')[3]).filter(current).sort().reverse()
   const latest=jobs[0],ready=jobs.find(v=>files.includes(p+'jobs/'+v+'/validated'))
   const last=p+'jobs/'+latest+'/'
   const decision=latest&&await read(last+'decision')
@@ -248,7 +270,7 @@ export async function voice(req,store,profiles,secrets,send){
   }
   // Reserve one immutable request for this snapshot, including concurrent clicks.
   if(state!=='pending'){
-   const slot=p+'next/'+(latest||'first')
+   const slot=p+'next/'+(latest||'gigaam')
    await put(slot,manifest)
    manifest=await read(slot)
    await put(p+'jobs/'+manifest.job+'/request',manifest)

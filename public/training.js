@@ -1,4 +1,4 @@
-// The first run trains at once: a check of stock Whisper alone only delayed the first model.
+// The first run trains at once: a check of the stock model alone only delayed the first model.
 export const minimum=10
 export const updateMinimum=10
 export const evaluationSize=count=>Math.max(5,Math.ceil(count/5))

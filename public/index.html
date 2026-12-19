@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ryadom · Speech assistant</title>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Рядом · Помощник для речи</title>
 <meta name="robots" content="noindex"><meta name="theme-color" content="#f7f6f1">
 <link rel="icon" type="image/svg+xml" href="/ryadom.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
 <body>
-<header><strong><img src="/ryadom.svg" alt="" width="37" height="37">Ryadom</strong>
-<button id="language" aria-label="Language">EN</button><button id="profile">My profile</button></header>
+<header><strong><img src="/ryadom.svg" alt="" width="37" height="37">Рядом</strong>
+<button id="profile">Мой профиль</button></header>
 <main>
 <section id="studio" hidden>
 <div id="landscape"><h2 id="studioTitle"></h2>
 <p id="welcome"></p>
 </div>
 <div class="row" id="profileActions" hidden>
-<button id="openCreate" class="main">Create profile</button>
-<button id="openProfile">Sign in with key</button>
+<button id="openCreate" class="main">Создать профиль</button>
+<button id="openProfile">Войти по ключу</button>
 </div>
 <div id="studioControls" class="model" hidden>
 <div class="bar"><h2 id="modelTitle"></h2><button id="modelState" type="button" aria-haspopup="dialog" hidden></button></div>
@@ -29,7 +29,7 @@
 <details id="runs" hidden><summary id="runsTitle"></summary><ol id="runList"></ol></details>
 </div></section>
 <div hidden id="workspace">
-<nav id="modes" hidden><button id="practice" aria-pressed="true">Practice</button><button id="talk" aria-pressed="false" aria-describedby="talkLock" disabled>Talk</button></nav>
+<nav id="modes" hidden><button id="practice" aria-pressed="true">Обучение</button><button id="talk" aria-pressed="false" aria-describedby="talkLock" disabled>Разговор</button></nav>
 <p id="talkLock" hidden></p>
 <section id="rest" hidden>
 <p id="restMessage" role="status"></p>
@@ -47,32 +47,32 @@
 <path d="M0 110Q127 56 270 94T540 83V115H0" fill="#40369b"/>
 <path d="M131 20q10 0 14 9 2-10 15-13m14 19q8 0 10 6 3-7 11-8" stroke="#514b91" stroke-width="3" fill="none" stroke-linecap="round"/>
 </svg>
-<div id="tag">Speech assistant</div>
-<h1 id="title">What would you like to say?</h1>
-<div id="training" hidden><button id="hear">Listen</button><button id="past" hidden>Earlier recordings</button><button id="skip">Next</button></div>
+<div id="tag">Голосовой помощник</div>
+<h1 id="title">Что вы хотите сказать?</h1>
+<div id="training" hidden><button id="hear">Послушать</button><button id="past" hidden>Прошлые записи</button><button id="skip">Дальше →</button></div>
 </section>
-<div id="status" role="status">Record a phrase or type a message.</div>
+<div id="status" role="status">Запишите фразу или введите текст.</div>
 <section id="scores" aria-live="polite" hidden></section>
 <section id="offer" aria-live="polite" hidden><p id="offerTitle"></p><div id="suggestions"></div><p id="heardRaw"></p></section>
 <button id="record" class="main"></button>
-<div id="saving" role="status"></div><div id="options" hidden><label for="draft">Check the text before speaking.</label></div>
+<div id="saving" role="status"></div><div id="options" hidden><label for="draft">Проверьте текст перед озвучиванием</label></div>
 <div id="message">
-<textarea id="draft" rows="2" maxlength="240" aria-label="Text to read aloud" placeholder="Type here…"></textarea>
-<div class="row"><button id="clear">Clear</button><button id="speak">Speak</button></div>
+<textarea id="draft" rows="2" maxlength="240" aria-label="Текст для озвучивания" placeholder="Напишите здесь…"></textarea>
+<div class="row"><button id="clear">Очистить</button><button id="speak">Озвучить</button></div>
 </div>
 <button id="learn" class="main" hidden></button>
-<div class="row" id="more"><button id="pick" hidden>Phrases</button><button id="pause"></button></div>
-<div id="shortcuts"><section class="bar"><h2 id="caption">Quick phrases</h2><button id="all">All phrases</button></section>
+<div class="row" id="more"><button id="pick" hidden>Фразы</button><button id="pause"></button></div>
+<div id="shortcuts"><section class="bar"><h2 id="caption">Быстрые фразы</h2><button id="all">Все фразы</button></section>
 <div id="quick"></div></div>
 </div>
 </div>
-<details id="help"><summary>How it works</summary>
+<details id="help"><summary>Как работает помощник</summary>
 <ol id="steps"></ol>
 </details>
 <details><summary id="dataTitle"></summary>
-<p>This is a pilot. Suggestions can be wrong. Always check the text. Do not rely on this app in emergencies.</p>
+<p>Рядом — пробная версия голосового помощника. Варианты могут быть неверными. Проверяйте текст. Не полагайтесь на приложение в экстренной ситуации.</p>
 <p id="privacy"></p>
-<p><a href="/Whisper-license.txt">Whisper</a> · <a href="/Apache-2.txt">Transformers.js / Xenova</a> · <a href="/ONNX-license.txt">ONNX Runtime</a></p>
+<p>Распознавание речи: <a href="https://github.com/salute-developers/GigaAM" rel="noreferrer">GigaAM</a> (Сбер, лицензия MIT).</p>
 </details>
 </main>
 <dialog id="permission" aria-labelledby="permissionTitle" aria-describedby="permissionNote">
@@ -80,26 +80,20 @@
 <h2 id="permissionTitle"></h2>
 <p id="permissionNote"></p>
 <button value="yes" id="allow" class="main"></button>
-<button value="no" autofocus>Close</button>
+<button value="no" autofocus>Закрыть</button>
 </form>
 </dialog>
-<dialog id="languages" aria-labelledby="heading">
- <div class="bar"><h2 id="heading">Choose your language</h2><button id="dismiss" aria-label="Close">×</button></div>
- <div id="hint"></div>
- <div id="choices"></div>
- <button id="accept" class="main">Continue</button>
-</dialog>
-<dialog id="account"><section class="bar"><h2>My profile</h2><button data-close>Close</button></section>
+<dialog id="account"><section class="bar"><h2>Мой профиль</h2><button data-close>Закрыть</button></section>
 <div id="signedOut">
 <nav id="accountModes">
-<button id="showLogin" aria-controls="loginForm">Sign in with key</button>
-<button id="showCreate" aria-controls="registration">Create profile</button>
+<button id="showLogin" aria-controls="loginForm">Войти по ключу</button>
+<button id="showCreate" aria-controls="registration">Создать профиль</button>
 </nav>
 <form id="loginForm">
-<label for="key">Paste your private key</label>
+<label for="key">Вставьте личный ключ</label>
 <input id="key" type="password" dir="ltr" autocomplete="current-password" autocapitalize="none" spellcheck="false" aria-describedby="notice">
-<label><input id="rememberLogin" type="checkbox"> <span>Remember my key on this personal device</span></label>
-<button id="login" class="main" type="submit">Sign in with key</button>
+<label><input id="rememberLogin" type="checkbox"> <span>Запомнить ключ на личном устройстве</span></label>
+<button id="login" class="main" type="submit">Войти по ключу</button>
 </form>
 </div>
 <div id="nameEntry" hidden>
@@ -109,11 +103,11 @@
 <button id="claim" hidden></button>
 </div>
 <div id="registration" hidden>
-<p>Create a private key to use your profile on other devices. Text, voice features and recordings of saved phrases are encrypted on your device and stored on Netlify. Uploading encrypted speech features requires separate consent. Anyone with the key can access your profile. Lost keys cannot be recovered.</p>
+<p>Для переноса на другое устройство создайте личный ключ. Текст, признаки голоса и записи сохранённых фраз шифруются на вашем устройстве и хранятся в Netlify. Для отправки зашифрованных признаков речи нужно отдельное согласие. Доступ есть у каждого, кто знает ключ. Восстановить его нельзя.</p>
 
-<label><input id="consent" type="checkbox"> I agree to store my encrypted examples in the cloud.</label>
+<label><input id="consent" type="checkbox"> Я согласен на хранение зашифрованных примеров в облаке.</label>
 <label><input id="rememberNew" type="checkbox"> <span id="rememberLabel"></span></label>
-<button id="create" class="main">Create profile</button>
+<button id="create" class="main">Создать профиль</button>
 </div>
 <div id="signedIn" hidden>
 <h2 dir="auto" id="handle"></h2>
@@ -121,23 +115,23 @@
 <p id="report"></p>
 <p id="criteria"></p>
 <button id="upload" type="button"></button>
-<p>Save the key in a password manager. On another device, open your profile and enter the key. Keep it private.</p>
-<button id="reveal">Show key</button><code hidden id="secret"></code><button id="copy">Copy key</button>
-<label><input type="checkbox" id="remember"> Remember my key on this personal device</label>
-<button id="reload">Refresh profile</button><button id="logout">Sign out</button>
-<button id="remove" class="danger">Delete profile and examples</button></div>
+<p>Сохраните ключ в менеджере паролей. На другом устройстве откройте «Мой профиль» и войдите по ключу. Не передавайте ключ другим людям.</p>
+<button id="reveal">Показать ключ</button><code hidden id="secret"></code><button id="copy">Скопировать ключ</button>
+<label><input type="checkbox" id="remember"> Запомнить ключ на личном устройстве</label>
+<button id="reload">Обновить профиль</button><button id="logout">Выйти</button>
+<button id="remove" class="danger">Удалить профиль и примеры</button></div>
 <p role="status" id="notice"></p></dialog>
-<dialog id="library"><section class="bar"><h2>Phrases</h2><button data-close>Close</button></section>
-<input id="search" maxlength="240" placeholder="Search or enter a phrase" aria-label="Search or enter a phrase">
-<button id="custom" hidden>Use my text</button>
+<dialog id="library"><section class="bar"><h2>Фразы</h2><button data-close>Закрыть</button></section>
+<input id="search" maxlength="240" placeholder="Поиск или своя фраза" aria-label="Поиск или своя фраза">
+<button id="custom" hidden>Выбрать свой текст</button>
 <div id="results"></div></dialog>
-<dialog id="archive" aria-labelledby="historyTitle"><section class="bar"><h2 id="historyTitle" dir="auto"></h2><button data-close>Close</button></section>
+<dialog id="archive" aria-labelledby="historyTitle"><section class="bar"><h2 id="historyTitle" dir="auto"></h2><button data-close>Закрыть</button></section>
 <div id="trend" role="status"></div>
 <p><small id="caveat"></small></p>
 <button id="again" class="main"></button>
 <ol id="takes"></ol>
 <p role="status" id="historyStatus"></p></dialog>
-<dialog id="explain" aria-labelledby="explainTitle"><section class="bar"><h2 id="explainTitle"></h2><button data-close>Close</button></section>
+<dialog id="explain" aria-labelledby="explainTitle"><section class="bar"><h2 id="explainTitle"></h2><button data-close>Закрыть</button></section>
 <div id="explainText"></div></dialog>
 <script type="module" src="/app.js"></script>
 </body></html>
