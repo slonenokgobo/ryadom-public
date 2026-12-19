@@ -195,3 +195,50 @@ dialog .link{text-align:start}
 #runList li.key{background:none;padding:0}
 #explainText{font-size:18px;line-height:1.5}
 #explainText p{margin:10px 0}
+
+/* Calm screen: one line for the voice card, a small phrase card, one big action. */
+#profile{width:46px;height:46px;min-height:46px;padding:0;border:0;border-radius:50%;background:var(--lav);color:var(--violet);font-size:19px;font-weight:700}
+#studio{margin:10px 0}
+#modelMore{border:0;margin:0;color:var(--ink)}
+#modelMore>summary{list-style:none;display:flex;align-items:center;gap:8px;padding:2px 0;min-height:40px;font-size:16px}
+#modelMore>summary::-webkit-details-marker{display:none}
+#modelMore>summary:after{content:'⌄';margin-inline-start:2px;color:#6d6a84;font-size:20px;line-height:1;transform:translateY(-4px);transition:transform .2s}
+#modelMore[open]>summary:after{transform:rotate(180deg) translateY(-2px)}
+#modelMore h2{font-size:17px;flex:none}
+#modelBrief{margin-inline-start:auto;font-weight:600;font-size:15px;color:var(--violet);text-align:end}
+#modelBrief.good{color:#24683a}
+#modelBrief.busy{color:#8a5212}
+#modelBrief.bad{color:#982b40}
+#modelMore[open]>summary{margin-bottom:8px}
+#modelMore #modelState{margin-bottom:8px}
+#modelMore #scoreboard{justify-content:flex-start;margin:8px 0 0}
+.model{padding:8px 14px}
+.model #meter{margin:2px 0 6px}
+#hero{padding:16px 12px 52px}
+#hero svg{height:48px}
+#tag{display:none}
+h1{margin:4px auto 12px}
+#training button{min-height:46px;font-size:17px}
+#status:empty{display:none}
+#activity:not(.reviewing) #record{margin-top:14px}
+#more{display:flex;justify-content:center;gap:4px 18px;flex-wrap:wrap;margin-top:6px}
+#more .link,#edit,#learn.link{display:block;margin:4px auto;min-height:44px;font-size:16px;font-weight:600;text-decoration:none}
+#learn.link{margin-top:-4px}
+.reviewing #edit{order:1}
+.score.result{padding:14px 16px}
+.score.result .heard{font-size:20px;font-weight:600;margin:0}
+.verdict{margin:6px 0 0;font-size:16px;color:#5a5770}
+.verdict.good{color:#24683a;font-weight:600}
+.score details{border:0;margin:8px 0 0;font-size:15px}
+.score details summary{padding:6px 0;font-size:15px;color:var(--violet)}
+.score details .score{margin-top:8px;background:#faf9fd}
+.score.collecting>p{font-size:17px}
+#offer{margin-top:14px}
+#more button{border:0;background:none}
+.score.result .heard small{font-size:14px;font-weight:500;margin-bottom:2px}
+/* While reviewing, the phrase stays on top as a plain heading. */
+.reviewing #hero{display:block;padding:10px 12px;background:none}
+.reviewing #hero svg,.reviewing #training{display:none}
+.reviewing #hero h1{font-size:26px;margin:0}
+.reviewing #record{min-height:50px}
+.reviewing #edit{margin-top:-6px}

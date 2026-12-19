@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/style.css">
 <body>
 <header><strong><img src="/ryadom.svg" alt="" width="37" height="37">Рядом</strong>
-<button id="profile">Мой профиль</button></header>
+<button id="profile" aria-label="Мой профиль"></button></header>
 <main>
 <section id="studio" hidden>
 <div id="landscape"><h2 id="studioTitle"></h2>
@@ -18,15 +18,18 @@
 <button id="openProfile">Войти по ключу</button>
 </div>
 <div id="studioControls" class="model" hidden>
-<div class="bar"><h2 id="modelTitle"></h2><button id="modelState" type="button" aria-haspopup="dialog" hidden></button></div>
+<details id="modelMore"><summary><h2 id="modelTitle"></h2><span id="modelBrief" role="status"></span></summary>
+<button id="modelState" type="button" aria-haspopup="dialog" hidden></button>
 <ol id="journey" hidden></ol>
 <div id="progress" role="status"></div>
-<progress id="meter" aria-labelledby="progress"></progress>
 <p id="studioInfo" role="status"></p>
 <button id="lastTest" type="button" class="link" aria-haspopup="dialog" hidden></button>
+<p id="scoreboard" role="status" hidden></p>
+<details id="runs" hidden><summary id="runsTitle"></summary><ol id="runList"></ol></details>
+</details>
+<progress id="meter" aria-labelledby="modelBrief"></progress>
 <button id="requestTrain"></button>
 <div id="sync" role="status"></div><button hidden id="retry"></button>
-<details id="runs" hidden><summary id="runsTitle"></summary><ol id="runList"></ol></details>
 </div></section>
 <div hidden id="workspace">
 <nav id="modes" hidden><button id="practice" aria-pressed="true">Обучение</button><button id="talk" aria-pressed="false" aria-describedby="talkLock" disabled>Разговор</button></nav>
@@ -36,7 +39,6 @@
 <button id="resume"></button>
 </section>
 <div id="activity">
-<p id="scoreboard" role="status" hidden></p>
 <section id="hero">
 <svg viewBox="0 0 540 115" preserveAspectRatio="none" aria-hidden="true">
 <defs><linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffad75"/><stop offset="1" stop-color="#ffdfae"/></linearGradient></defs>
@@ -49,23 +51,25 @@
 </svg>
 <div id="tag">Голосовой помощник</div>
 <h1 id="title">Что вы хотите сказать?</h1>
-<div id="training" hidden><button id="hear">Послушать</button><button id="past" hidden>Прошлые записи</button><button id="skip">Дальше →</button></div>
+<div id="training" hidden><button id="hear">🔊 Послушать</button><button id="skip">Дальше →</button></div>
 </section>
 <div id="status" role="status">Запишите фразу или введите текст.</div>
 <section id="scores" aria-live="polite" hidden></section>
 <section id="offer" aria-live="polite" hidden><p id="offerTitle"></p><div id="suggestions"></div><p id="heardRaw"></p></section>
 <button id="record" class="main"></button>
-<div id="saving" role="status"></div><div id="options" hidden><label for="draft">Проверьте текст перед озвучиванием</label></div>
+<div id="saving" role="status"></div>
+<button id="edit" class="link" hidden></button>
 <div id="message">
 <textarea id="draft" rows="2" maxlength="240" aria-label="Текст для озвучивания" placeholder="Напишите здесь…"></textarea>
 <div class="row"><button id="clear">Очистить</button><button id="speak">Озвучить</button></div>
 </div>
 <button id="learn" class="main" hidden></button>
-<div class="row" id="more"><button id="pick" hidden>Фразы</button><button id="pause"></button></div>
+<div id="more"><button id="pick" class="link" hidden>Выбрать другую фразу</button><button id="past" class="link" hidden>Прошлые записи</button></div>
 <div id="shortcuts"><section class="bar"><h2 id="caption">Быстрые фразы</h2><button id="all">Все фразы</button></section>
 <div id="quick"></div></div>
 </div>
 </div>
+<div id="extras">
 <details id="help"><summary>Как работает помощник</summary>
 <ol id="steps"></ol>
 </details>
@@ -74,6 +78,7 @@
 <p id="privacy"></p>
 <p>Распознавание речи: <a href="https://github.com/salute-developers/GigaAM" rel="noreferrer">GigaAM</a> (Сбер, лицензия MIT).</p>
 </details>
+</div>
 </main>
 <dialog id="permission" aria-labelledby="permissionTitle" aria-describedby="permissionNote">
 <form method="dialog">

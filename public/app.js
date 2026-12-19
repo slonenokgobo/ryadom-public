@@ -107,13 +107,22 @@ const L={
  ownTrend:"Ваша модель",
  scoring:"Оцениваю запись…",
  collecting:"Собираем ваш голос",
- collectNote:"Сначала приложение не будет вас понимать, и это нормально. Сохраните эту фразу, чтобы научить его вашему голосу. Ещё фраз: {n}, и оно само начнёт учиться.",
- collectReady:"Сначала приложение не будет вас понимать, и это нормально. Сохраните эту фразу: фраз уже достаточно, и приложение само начнёт учиться вашему голосу.",
- learningNow:"Приложение учится по сохранённым фразам. Пока обучение не закончится, оно ещё не может вас понять. Можно продолжать сохранять фразы: они пригодятся в следующий раз.",
+ collectNote:"Сохраните фразу: так приложение учит ваш голос. До начала обучения ещё фраз: {n}.",
+ collectReady:"Сохраните фразу: фраз уже достаточно, и приложение начнёт учиться вашему голосу.",
+ learningNow:"Приложение сейчас учится. Сохраните фразу: она пригодится в следующий раз.",
  ordinary:"Что услышало обычное распознавание речи",
  ordinaryNote:"Обычное распознавание речи не рассчитано на голос, изменённый болезнью. Поэтому приложение учится понимать именно ваш.",
  savedLeft:"✓ Сохранено. Ещё фраз: {n}, и приложение начнёт учиться вашему голосу.",
  savedEnough:"✓ Сохранено. Фраз достаточно: приложение начинает учиться вашему голосу.",
+ understood:"Приложение поняло:",
+ offerRight:"✓ В «Разговоре» оно предложит «{p}»",
+ offerWrong:"В «Разговоре» оно предложит «{p}». Сохраните фразу, чтобы оно училось.",
+ marked:"Выделены слова, понятые неверно.",
+ missed:"Не все слова услышаны.",
+ details:"Подробнее",
+ keep:"Сохранить запись для обучения",
+ edit:"Исправить текст",
+ write:"✎ Написать текст",
  talkLock:"🔒 «Разговор» откроется, когда приложение выучит ваш голос."
 }
 // Before the first model, practice is collecting: no score, no red, and a plain reason why recognition is poor.
@@ -134,27 +143,29 @@ function rest(paused){
   $('resume').focus()
  }
 }
-$('pause').onclick=()=>rest(true)
 $('resume').onclick=()=>{rest(false);$('record').focus()}
 function refresh(){
  if(!session||priorProfile!==cloud||priorLang!==lang){
   session?.close()
   practiceCount=0
-  text('pause',coaching[lang][2])
   text('restMessage',coaching[lang][3])
   text('resume',coaching[lang][4])
   priorProfile=cloud;priorLang=lang
-  session=studio(cloud,lang,allowed=>{
+  session=studio(cloud,lang,(allowed,first)=>{
    // Talk stays visible but locked, with the reason, so people know it is coming.
    $('modes').hidden=false
    $('talk').disabled=busy||!allowed
    $('talkLock').hidden=allowed
    text('talkLock',L.talkLock)
    if(!allowed&&!practice)mode(true)
+   // Once the app understands the person, Talk is what they came for: open it first.
+   else if(allowed&&first&&practice&&!busy&&!finish&&!heardBy)mode(false)
    scoreboard()
   })
  }
- text('profile',cloud?.username?'@'+cloud.username:cloud?t(42)+' · '+rows.length:t(2))
+ // The profile button is a round initial; its full name is for screen readers and the tooltip.
+ text('profile',(cloud?.username||'').slice(0,1).toUpperCase()||'👤')
+ $('profile').ariaLabel=$('profile').title=t(2)+(cloud?.username?' @'+cloud.username:'')
  text('handle',cloud?.username?'@'+cloud.username:'')
  text('usernameLabel',labels[lang][0])
  text('usernameHint',labels[lang][2])
@@ -203,11 +214,13 @@ function judge(){
   ()=>{heard('stock');if(model.ready)heard('own')})
  showScores()
 }
-function heardLine(ops){
+function heardLine(ops,label=L.heard,legend=true){
  const p=document.createElement('p')
  p.className='heard'
  p.dir='auto'
- p.append(L.heard+' ')
+ // In the short result the label sits on its own small line, so the words themselves stand out.
+ if(legend)p.append(label+' ')
+ else p.append(Object.assign(document.createElement('small'),{textContent:label}))
  if(!ops.some(o=>o.heard)){const i=document.createElement('i');i.textContent=L.nothing;p.append(i)}
  for(const o of ops){
   if(o.type==='miss'&&!ops.some(o=>o.heard))continue
@@ -222,7 +235,7 @@ function heardLine(ops){
  // A key for the marks this line uses: a crossed-out word reads as "done" unless it is explained.
  const shown=ops.some(o=>o.heard)?ops:[]
  const marks=[['miss',L.missKey],['sub',L.subKey],['extra',L.extraKey]].filter(([type])=>shown.some(o=>o.type===type))
- if(!marks.length)return p
+ if(!marks.length||!legend)return p
  const key=document.createElement('p')
  key.className='heardKey'
  marks.forEach(([type,label],i)=>{
@@ -286,36 +299,56 @@ function scored(){
  }
  return out
 }
+// After a recording: one line with what the app understood, one verdict, and the full comparison behind «Подробнее».
 function showScores(){
  if(!heardBy||!practice)return $('scores').hidden=true
- const values=scored(),cards=[]
+ const values=scored()
  const wait=(r,remote)=>r.failed?L.failed:remote?L.remote:r.first?L.starting:L.listening
  if(heardBy.own?.absent)return showCollecting(values.stock,wait(heardBy.stock),heardBy.own)
- cards.push(card(L.general,L.generalNote,values.stock||{message:wait(heardBy.stock)}))
- const own=heardBy.own
- if(own){
-  const note=own.older?L.olderNote:L.ownNote
-  const message=!own.absent?wait(own,true):['pending','training'].includes(own.state)?L.firstTraining:
-   own.remaining?fill(L.notYet,own.remaining):L.askTraining
-  cards.push(card(L.own,note,values.own||{message},true))
+ const own=heardBy.own,useOwn=own&&!own.failed
+ const main=useOwn?values.own:values.stock,pending=useOwn?own.pending:heardBy.stock.pending
+ const box=document.createElement('article')
+ box.className='score result'
+ if(!main){
+  const p=document.createElement('p')
+  p.className='wait'
+  p.textContent=pending?wait(useOwn?own:heardBy.stock,useOwn):L.failed
+  box.append(p)
+ }else{
+  const quiet=main.ops.filter(o=>o.type!=='miss')
+  box.append(heardLine(quiet.length?quiet:main.ops,useOwn?L.understood:L.heard,false))
+  const verdict=document.createElement('p')
+  verdict.className='verdict'+(main.value===100||main.right?' good':'')
+  verdict.textContent=main.value===100?L.perfect:main.right?L.offerRight.replace('{p}',()=>main.offer):
+   main.offer?L.offerWrong.replace('{p}',()=>main.offer):main.ops.some(o=>o.type==='sub'||o.type==='extra')?L.marked:L.missed
+  if(verdict.textContent)box.append(verdict)
  }
+ // Both recognisers, the numbers and the legend, for those who want them.
+ const more=document.createElement('details'),summary=document.createElement('summary')
+ summary.textContent=L.details
+ more.append(summary,card(L.general,L.generalNote,values.stock||{message:wait(heardBy.stock)}))
+ if(own)more.append(card(L.own,own.older?L.olderNote:L.ownNote,values.own||{message:wait(own,true)},true))
  const cheer=document.createElement('p')
  cheer.id='cheer'
  cheer.textContent=encouragement(values)
- $('scores').replaceChildren(...cards,cheer)
+ more.append(cheer)
+ more.open=openDetails
+ more.ontoggle=()=>openDetails=more.open
+ box.append(more)
+ $('scores').replaceChildren(box)
  $('scores').hidden=false
 }
+let openDetails=false
 function showCollecting(stock,waiting,own){
- const box=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p')
+ const box=document.createElement('article'),p=document.createElement('p')
  box.className='score collecting'
- h.textContent=L.collecting
  p.textContent=['pending','training'].includes(own.state)?L.learningNow:own.remaining?fill(L.collectNote,own.remaining):L.collectReady
  const more=document.createElement('details'),summary=document.createElement('summary'),note=document.createElement('p')
  summary.textContent=L.ordinary
  note.className='wait'
  note.textContent=L.ordinaryNote
  more.append(summary,stock?heardLine(stock.ops):Object.assign(document.createElement('p'),{className:'wait',textContent:waiting}),note)
- box.append(h,p,more)
+ box.append(p,more)
  $('scores').replaceChildren(box)
  $('scores').hidden=false
 }
@@ -361,6 +394,7 @@ function offer(heard){
 }
 function reset(){
  interrupt()
+ openDetails=false
  $('offer').hidden=true
  $('activity').classList.remove('reviewing')
  attempt++
@@ -371,22 +405,27 @@ function reset(){
  signature=null
  take=null
  source='talk'
- $('options').hidden=$('learn').hidden=true
- $('message').hidden=practice
+ $('learn').hidden=true
+ $('message').hidden=true
+ $('edit').hidden=practice
+ text('edit',practice?L.edit:L.write)
  $('draft').value=''
 }
 function choose(s){
  if(practice)mode(true,s)
- else{interrupt();$('draft').value=s;source='picked';status(t(49))}
+ // In Talk a quick phrase is said at once: that is what it is for.
+ else{interrupt();$('draft').value=s;source='picked';speak(s)}
 }
+$('edit').onclick=()=>{$('edit').hidden=true;$('message').hidden=false;$('draft').focus()}
 function mode(isPractice,s=target){
  if(!isPractice&&!session.canTalk())return
  rest(false)
  practice=isPractice
  $('shortcuts').hidden=practice
  $('clear').hidden=practice
- text('learn',practice?'Сохранить фразу':t(16))
- $('pause').hidden=!practice
+ text('learn',practice?'Сохранить фразу':L.keep)
+ // In Talk, keeping an example is a small extra, not a second big button.
+ $('learn').className=practice?'main':'link'
  $('speak').hidden=practice
  $('studio').hidden=!practice
  window.speechSynthesis?.cancel()
@@ -396,13 +435,12 @@ function mode(isPractice,s=target){
  $('talk').setAttribute('aria-pressed',String(!practice))
  $('training').hidden=$('pick').hidden=!practice
  text('past',L.past)
- text('pick',t(39))
  $('past').hidden=!practice||!find(s)?.history?.length
  text('tag',practice?t(50):t(5))
  text('title',practice?s:t(6))
  scoreboard()
  if(practice)$('draft').value=s
- status(practice?'Можно остановиться после любой фразы и продолжить в другой день.':t(9))
+ status('')
 }
 $('practice').onclick=()=>mode(true)
 $('talk').onclick=()=>mode(false)
@@ -441,14 +479,13 @@ async function stop(){
   const measured=measure(samples)
   take={...measured,audio:trim(samples,measured)}
   recording=session.record(samples)
-  $('pause').hidden=true
-  $('message').hidden=$('learn').hidden=false
-  $('options').hidden=practice
+  $('learn').hidden=false
+  $('edit').hidden=false
   if(practice){
    $('draft').value=target
    $('activity').classList.add('reviewing')
    text('record','Записать заново')
-   status('Вы сказали именно это? Если нужно, исправьте текст и сохраните фразу.')
+   status('')
    if(recording)judge()
   }else{
    const turn=++sequence

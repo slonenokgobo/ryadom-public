@@ -31,7 +31,7 @@ export async function clearUploads(profile){
 }
 export function studio(profile,lang,onAccess){
  const root=$('studio')
- let active=true,ready,verified,flushing,poll,stored,requesting=false,revision=0,started
+ let active=true,ready,verified,flushing,poll,stored,requesting=false,revision=0,started,loaded=false
  const supported=Object.hasOwn(packs,lang)
  root.hidden=!supported
  $('profileActions').hidden=!!profile
@@ -55,6 +55,8 @@ export function studio(profile,lang,onAccess){
  say('studioTitle',headline)
  say('welcome',intro)
  $('help').open=!profile
+ // Signed in, the help and privacy notes move into «Мой профиль»: the main screen is for actions.
+ ;(profile?$('signedIn'):document.querySelector('main')).append($('extras'))
  $('steps').replaceChildren(...steps[lang].map(line=>{
   const li=document.createElement('li')
   li.textContent=line
@@ -172,7 +174,9 @@ export function studio(profile,lang,onAccess){
  }
  $('runs').ontoggle=history
  const broken=()=>['failed','rejected'].includes(stored?.state)
- function indicator(){
+ // "12 фраз": Russian plural forms.
+ const count=n=>n+' '+(n%10===1&&n%100!==11?'фраза':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'фразы':'фраз')
+ function indicator(first=false){
   say('upload',practiceActions[lang][1])
   $('upload').hidden=!enabled()
   $('workspace').hidden=!profile
@@ -184,6 +188,11 @@ export function studio(profile,lang,onAccess){
   $('modelState').hidden=!kind
   $('modelState').onclick=()=>explain(m[kind],m.stateHelp[kind])
   $('modelState').className=state==='training'?'busy':failed?'bad':ready?'good':''
+  // One line for the whole card; the steps, counts and history open with a tap.
+  const brief=!stored?'':state==='training'?'учится…':failed?'ошибка':ready?count(stored.count)+' · '+(verified?'понимает вас ✓':'можно говорить'):
+   !remaining?'фраз достаточно':'сохранено '+(stored.goal-remaining)+' из '+stored.goal
+  say('modelBrief',brief)
+  $('modelBrief').className=$('modelState').className
   const info=!stored?'':state==='training'?m.running:failed?m.broken:
    !remaining?m.start:verified?m.more(remaining):ready?m.matching(remaining):stored.confirm?m.confirm(remaining):stored.report?m.retry(remaining):m.collect(remaining)
   say('studioInfo',plain?info:state==='training'||failed?states[state]:stored?.confirm?confirmation:ready&&remaining?coaching[lang][0]:'')
@@ -197,7 +206,7 @@ export function studio(profile,lang,onAccess){
    li.textContent=label+(i===0&&step===0&&stored?.goal?' · '+'сохранено '+m.of(stored.goal-stored.remaining,stored.goal):'')
    return li
   }))
-  onAccess(canTalk())
+  onAccess(canTalk(),first)
  }
  indicator()
  const api=(op,extra,body)=>profile.voice(op,lang,extra,body)
@@ -212,7 +221,8 @@ export function studio(profile,lang,onAccess){
    // Talk uses the best model there is: a verified one, or else the latest trained one with phrase matching.
    ready=r.count>=minimum&&(r.ready||r.usable)
    verified=!!ready&&ready===r.ready
-   indicator()
+   indicator(!loaded)
+   loaded=true
    const {report,goal,remaining}=r
    $('runs').hidden=!r.report&&r.state==='idle'&&!r.usable&&!r.ready
    history()
@@ -221,7 +231,8 @@ export function studio(profile,lang,onAccess){
    // An indeterminate bar while training: there is no reliable progress to show.
    if(training)$('meter').removeAttribute('value')
    else $('meter').value=goal?goal-remaining:0
-   $('meter').hidden=!training&&(!goal||!remaining)
+   // Under the one-line summary the bar shows only the way to the first model, or learning in progress.
+   $('meter').hidden=!training&&(!goal||!remaining||!!ready)
    const totals=[plain?chip(m.savedCount(r.count),m.savedCount(r.count),m.savedHelp(r.count),'link'):m.saved+' · '+r.count]
    if(remaining&&!training&&!plain)totals.push(left+' · '+remaining)
    // The bar under the count needs words too: it fills up to the next learning run.
