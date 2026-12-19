@@ -33,15 +33,13 @@ test('counts days in a row',()=>{
 })
 test('summarises practice progress',()=>{
  const now=new Date(2026,11,16,12).getTime()
- const take=(date,stock)=>({date,stock})
- const rows=[{history:[take(now,90),take(now-86400000,80),take(1,40)]},{history:[take(2,50),take(3,60),take(4)]}]
+ const take=(date,stock,own)=>({date,stock,own})
+ const rows=[{history:[take(now,90,95),take(now-86400000,80),take(1,40,70)]},{history:[take(2,50),take(3,60),take(4)]}]
  const s=standing(rows,now)
  assert.equal(s.streak,2)
  assert.equal(s.today,1)
- assert.equal(s.clarity,64)
- assert.equal(s.improvement,40,'last two average 85, first two 45')
- assert.deepEqual([s.start,s.latest,s.window],[45,85,2],'the change is shown as from → to')
- assert.equal(standing([{history:[take(now,50)]}],now).improvement,null)
+ assert.deepEqual(s.pair,{own:83,stock:65,count:2},'only recordings that both recognisers scored')
+ assert.equal(standing([{history:[take(now,50)]}],now).pair,null)
 })
 test('compares a new score with earlier recordings of the phrase',()=>{
  assert.deepEqual(compare([],50),{first:true})

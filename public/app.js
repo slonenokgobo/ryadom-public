@@ -101,14 +101,12 @@ const L={
  today:{en:'Saved today: {n}',ru:'Сохранено сегодня: {n}'},
  todayHelp:{en:['Phrases you saved today: {n}.','Each saved phrase helps the app learn your voice. There is no daily target.'],
   ru:['Фраз, сохранённых сегодня: {n}.','Каждая сохранённая фраза помогает приложению выучить ваш голос. Дневной нормы нет.']},
- clarity:{en:'Ordinary recognition: {n}% of words',ru:'Обычное распознавание: {n}% слов'},
- clarityChange:{en:'Ordinary recognition: {a}% → {b}%',ru:'Обычное распознавание: {a}% → {b}%'},
- clarityTitle:{en:'Ordinary recognition',ru:'Обычное распознавание'},
- clarityNow:{en:'In your last {k} saved recordings, ordinary speech recognition got {n} words right out of every 100.',ru:'В ваших последних сохранённых записях ({k}) обычное распознавание речи правильно поняло {n} слов из каждых 100.'},
- clarityFrom:{en:'Your first {k} recordings: {a} of every 100 words. Your latest {k}: {b} of every 100.',ru:'В первых записях ({k}): {a} слов из каждых 100. В последних ({k}): {b} из 100.'},
- clarityWhat:{en:'Ordinary recognition is the speech recognition everyone gets. It was never trained on your voice. This number is not a grade of your speech: it shows how hard your voice is for ordinary recognition, and that is why the app learns your voice.',
-  ru:'Обычное распознавание — это то, что есть у всех. Оно не обучено на вашем голосе. Это число — не оценка вашей речи: оно показывает, насколько вашему голосу трудно с обычным распознаванием. Поэтому приложение и учится понимать именно вас.'},
- clarityNoise:{en:'The microphone, the room, the distance and the phrases you chose change this number too.',ru:'На это число влияют и микрофон, помещение, расстояние до телефона и выбранные фразы.'},
+ pair:{en:'Your model: {a}% of words, ordinary: {b}%',ru:'Ваша модель: {a}% слов, обычное: {b}%'},
+ pairTitle:{en:'Your model and ordinary recognition',ru:'Ваша модель и обычное распознавание'},
+ pairNow:{en:'In your last {k} saved recordings, your model got {a} words right out of every 100, and ordinary recognition got {b}.',ru:'В ваших последних сохранённых записях ({k}) ваша модель правильно поняла {a} слов из каждых 100, а обычное распознавание — {b}.'},
+ clarityWhat:{en:['Your model is the speech recognition the app trained on your recordings. Ordinary recognition is the one everyone gets: it was never trained on your voice.','These numbers are not a grade of your speech. They show how much better the app understands you after learning your voice.'],
+  ru:['Ваша модель — это распознавание, которое приложение обучило на ваших записях. Обычное распознавание есть у всех: оно не обучено на вашем голосе.','Эти числа — не оценка вашей речи. Они показывают, насколько лучше приложение понимает вас после того, как выучило ваш голос.']},
+ clarityNoise:{en:'The microphone, the room, the distance and the phrases you chose change these numbers too.',ru:'На эти числа влияют и микрофон, помещение, расстояние до телефона и выбранные фразы.'},
  scoreTrend:{en:'Ordinary recognition',ru:'Обычное распознавание'},
  cardTitle:{en:'{name}: {n}% of words',ru:'{name}: {n}% слов'},
  cardWords:{en:'{c} of {t} words',ru:'{c} из {t} слов'},
@@ -187,20 +185,18 @@ function refresh(){
  $('quick').replaceChildren(...shortcuts.map(t=>button(t,()=>choose(t))))
  scoreboard()
 }
-// Practice progress: streak, recordings today, average clarity and the change since the start.
+// Practice progress: streak, recordings today, and your model beside ordinary recognition.
 const lines=(o,values)=>[].concat(tx(o)).map(line=>line.replace(/\{(\w+)\}/g,(m,k)=>values[k]??m))
 // Every badge is a button: a tap explains it in plain words.
 function scoreboard(){
  const s=standing(rows),parts=[]
  if(s.streak>1)parts.push(chip(fill(L.streak,s.streak),fill(L.streak,s.streak),lines(L.streakHelp,{n:s.streak})))
  if(s.today)parts.push(chip(fill(L.today,s.today),fill(L.today,s.today),lines(L.todayHelp,{n:s.today})))
- // Ordinary recognition's score: before the first model it only says what ordinary recognition misses.
- if(s.clarity!=null&&!collecting()){
-  const change=s.improvement!=null
-  const label=change?lines(L.clarityChange,{a:s.start,b:s.latest})[0]:fill(L.clarity,s.clarity)
-  parts.push(chip(label,tx(L.clarityTitle),[
-   change?lines(L.clarityFrom,{k:s.window,a:s.start,b:s.latest})[0]:lines(L.clarityNow,{k:s.recent,n:s.clarity})[0],
-   tx(L.clarityWhat),tx(L.clarityNoise)]))
+ // Your model beside ordinary recognition: it shows the app learning. Ordinary recognition's own
+ // change over time is not shown here: with ALS it mostly falls and is no use to see every day.
+ if(s.pair&&!collecting()){
+  const label=lines(L.pair,{a:s.pair.own,b:s.pair.stock})[0]
+  parts.push(chip(label,tx(L.pairTitle),[lines(L.pairNow,{k:s.pair.count,a:s.pair.own,b:s.pair.stock})[0],...[].concat(tx(L.clarityWhat)),tx(L.clarityNoise)]))
  }
  $('scoreboard').replaceChildren(...parts)
  $('scoreboard').hidden=!cloud||!practice||!parts.length

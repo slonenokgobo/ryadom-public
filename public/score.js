@@ -43,19 +43,16 @@ export function streak(dates,now=Date.now()){
  return n
 }
 const mean=list=>list.length?Math.round(list.reduce((a,b)=>a+b,0)/list.length):null
-// Overall progress from every saved recording that has a clarity score (general Whisper).
-// improvement compares the latest scores with the earliest (up to 10 each), once there are at least 4.
+// Practice progress from every saved recording.
+// pair compares your model with ordinary recognition on the latest recordings (up to 10) that both scored.
+// Ordinary recognition's change over time is left out here: with ALS it mostly falls, and the phrases differ.
 export function standing(rows,now=Date.now()){
  const takes=rows.flatMap(r=>r.history||[]).sort((a,b)=>a.date-b.date)
- const scored=takes.filter(h=>Number.isFinite(h.stock)).map(h=>h.stock)
- const window=Math.min(10,Math.floor(scored.length/2))
+ const both=takes.filter(h=>Number.isFinite(h.stock)&&Number.isFinite(h.own)).slice(-10)
  return {
   streak:streak(takes.map(h=>h.date),now),
   today:takes.filter(h=>dayOf(h.date)===dayOf(now)).length,
-  clarity:mean(scored.slice(-10)),recent:Math.min(10,scored.length),
-  // The first and latest recordings that the change compares, so it can be shown as "from → to".
-  window:window>=2?window:null,start:window>=2?mean(scored.slice(0,window)):null,latest:window>=2?mean(scored.slice(-window)):null,
-  improvement:window>=2?mean(scored.slice(-window))-mean(scored.slice(0,window)):null
+  pair:both.length?{own:mean(both.map(h=>h.own)),stock:mean(both.map(h=>h.stock)),count:both.length}:null
  }
 }
 // How a new score for one phrase compares with its earlier recordings.
