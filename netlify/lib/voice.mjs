@@ -177,10 +177,14 @@ export async function voice(req,store,profiles,secrets,send){
    const b=await body(1380)
    if(!validEnvelope(b,'label')||!await present(input))fail(400)
    const text=Buffer.from(b).toString('base64')
-   if(!(await put(label,text)).modified&&await read(label)!==text)fail(409)
-   // Where the text came from, in the key itself so a listing reveals it without extra reads.
+   // Publish the label last. A missing source means legacy practice data to the planner.
    const source=get('source')
-   if(['practice','picked','talk'].includes(source))await put(p+'source/'+source+'/'+clip,true)
+   if(['practice','picked','talk'].includes(source)){
+    const existing=await read(label)
+    if(existing&&existing!==text)fail(409)
+    await put(p+'source/'+source+'/'+clip,true)
+   }
+   if(!(await put(label,text)).modified&&await read(label)!==text)fail(409)
    return json({})
   }
   // Recordings of saved phrases, encrypted in the browser with a key derived from the profile key.
@@ -240,11 +244,21 @@ export async function voice(req,store,profiles,secrets,send){
   const lastBatch=report?previous:prior
   let attempt=completed===ready?null:report
   // Talk uses the best model, not the newest: a later run on poor data can do worse than an earlier one.
-  const kept=jobs.filter(v=>files.includes(p+'jobs/'+v+'/candidate')||files.includes(p+'jobs/'+v+'/adapter')).slice(0,8)
-  const rated=await Promise.all(kept.map(async v=>({v,r:await read(p+'jobs/'+v+'/more')})))
-  const rank=({r})=>r?.size?[r.score/r.size,r.wordScore??0]:[-1,-1]
-  const best=rated.reduce((a,b)=>{const x=rank(a),y=rank(b);return y[0]>x[0]||(y[0]===x[0]&&y[1]>x[1])?b:a},rated[0])
-  const usable=ready||best?.v||null
+  const kept=ready?[]:jobs.filter(v=>files.includes(p+'jobs/'+v+'/candidate')||files.includes(p+'jobs/'+v+'/adapter'))
+  const rank=r=>r?.size?[r.score/r.size,r.wordScore??0]:[-1,-1]
+  let usable=ready||null,best
+  // Bound concurrent reads without dropping older models. Newest wins a tie.
+  for(let i=0;i<kept.length;i+=8){
+   const batch=kept.slice(i,i+8)
+   const reports=await Promise.all(batch.map(v=>read(p+'jobs/'+v+'/more')))
+   for(const [index,report] of reports.entries()){
+    const score=rank(report)
+    if(!best||score[0]>best[0]||(score[0]===best[0]&&score[1]>best[1])){
+     best=score
+     usable=batch[index]
+    }
+   }
+  }
   // Runs from before adapters were kept left nothing for Talk, and a first check of stock Whisper alone
   // (from when it ran at 5 recordings) trained nothing. Train on the recordings already saved instead,
   // so nobody records extra. A training run keeps its adapter, so this cannot repeat.

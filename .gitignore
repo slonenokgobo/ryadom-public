@@ -27,3 +27,6 @@ data/
 recordings/
 checkpoints/
 adapters/
+
+# Local browser test output when the output directory is unset
+/undefined/
