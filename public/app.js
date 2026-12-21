@@ -75,7 +75,8 @@ const L={
  failed:"Не удалось распознать запись.",
  notYet:"Пока не готово. Когда вы сохраните ещё фраз: {n}, приложение начнёт учиться вашему голосу, и оценка появится здесь.",
  offerLine:"В «Разговоре» оно предложит: «{p}»",
- offer:"Какую фразу вы имели в виду? Нажмите её, чтобы озвучить.",
+ offer:"Нажмите, чтобы сказать вслух:",
+ maybe:"Или, может быть:",
  heardRaw:"Приложение услышало: «{p}»",
  noOffer:"Похожих фраз не нашлось. Напишите текст или попробуйте ещё раз.",
  askTraining:"Пока не готово. Приложение само начнёт учиться вашему голосу, и оценка появится здесь.",
@@ -371,24 +372,34 @@ let sequence=0
 let source='talk'
 function interrupt(){sequence++}
 $('draft').oninput=()=>{interrupt();source='picked';if(heardBy)showScores()}
-// Talk: offer the closest saved phrases as big buttons. One tap says it aloud.
+// Talk: what the app heard comes first, as a big button; one tap says it aloud.
+// Saved phrases that sound alike follow, for when recognition got it wrong.
+// An exact match with a phrase shows that phrase alone, in its own spelling.
 function offer(heard){
- const options=closest(heard,talkPhrases())
+ heard=heard.trim()
+ const near=closest(heard,talkPhrases(),3)
+ const same=near.find(p=>score(p,heard,lang).exact)
+ const said=same||(heard?heard[0].toUpperCase()+heard.slice(1):'')
+ const others=same?[]:near.filter(p=>!score(p,heard,lang).exact).slice(0,2)
  source='talk'
- $('draft').value=(options[0]||heard).slice(0,240)
- text('offerTitle',options.length?L.offer:L.noOffer)
- $('suggestions').replaceChildren(...options.map(p=>{
+ $('draft').value=said.slice(0,240)
+ text('offerTitle',said?L.offer:L.noOffer)
+ const say=(p,main)=>{
   const b=document.createElement('button')
-  b.textContent=p
+  b.textContent=main?'🔊 '+p:p
+  if(main)b.className='said'
   b.onclick=()=>{
    $('draft').value=p
    source='picked'
-   for(const other of $('suggestions').children)other.setAttribute('aria-pressed',String(other===b))
+   for(const other of $('suggestions').querySelectorAll('button'))other.setAttribute('aria-pressed',String(other===b))
    speak(p)
   }
   return b
- }))
- text('heardRaw',heard?L.heardRaw.replace('{p}',()=>heard):'')
+ }
+ const list=said?[say(said,true)]:[]
+ if(others.length)list.push(Object.assign(document.createElement('p'),{className:'maybe',textContent:L.maybe}),...others.map(p=>say(p)))
+ $('suggestions').replaceChildren(...list)
+ text('heardRaw','')
  $('offer').hidden=false
  status(heard?'':t(59))
 }

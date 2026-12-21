@@ -242,3 +242,5 @@ h1{margin:4px auto 12px}
 .reviewing #hero h1{font-size:26px;margin:0}
 .reviewing #record{min-height:50px}
 .reviewing #edit{margin-top:-6px}
+#suggestions button.said{background:var(--lav);border-color:#cfc8fb;min-height:72px;font-size:24px}
+#suggestions .maybe{margin:8px 0 0;font-size:15px;color:#5a5770}
